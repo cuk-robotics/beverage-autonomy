@@ -166,9 +166,13 @@ class Session:
     def _emit(self, event):
         if self.result is not None:  # 끝난 세션에 뒤늦게 읽힌 줄. 상태를 다시 "진행 중"으로 돌리지 않는다
             return
-        if event.get("event") == "done":
-            self.result = event.get("reason", "error")
-        self.on_event(event)
+        # Publish completion after the UI callback has finalized the old job;
+        # otherwise another request can start a new job before that callback.
+        try:
+            self.on_event(event)
+        finally:
+            if event.get("event") == "done":
+                self.result = event.get("reason", "error")
 
     def _guarded_run(self):
         try:

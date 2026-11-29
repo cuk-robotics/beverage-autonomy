@@ -178,8 +178,11 @@ def main(argv=None):
     options.infer_extra = extra  # 모르는 옵션은 infer로 넘긴다
     validate_options(parser, options)
     if options.mode == "phone":
-        from .phone import run_phone
-        run_phone(options)
+        from .phone import check_infer, run_phone
+        if options.validate_only:
+            check_infer(options)
+        else:
+            run_phone(options)
     else:
         run_manual(options)
 

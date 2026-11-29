@@ -3,6 +3,9 @@ import math
 
 from src.common.io import project_path, read_json
 
+JOINT_NAMES = [f'{arm}_{joint}.pos' for arm in ('left', 'right') for joint in
+               ('shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper')]
+
 
 def number(value, name, minimum=0, positive=False):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -55,13 +58,25 @@ def load_hardware(config):
     if hardware['use_degrees'] is not True:
         raise ValueError('Wrist snap requires use_degrees=true, matching the trained policy units')
     names = hardware['joint_names']
-    if len(names) != 12 or len(set(names)) != 12 or not set(config['snap']['joints']) <= set(names):
-        raise ValueError('joint_names must contain the 12 trained joints and configured snap joints')
+    if names != JOINT_NAMES:
+        raise ValueError('joint_names must match the trained left-arm then right-arm joint order in hardware.example.json')
     for key in ('left_port', 'right_port', 'id'):
         if not isinstance(hardware[key], str) or not hardware[key].strip():
             raise ValueError(f'hardware.{key} must be configured')
     number(hardware['max_relative_target'], 'hardware.max_relative_target', positive=True)
     number(hardware['home_move_seconds'], 'hardware.home_move_seconds', positive=True)
+    cameras = hardware.get('cameras')
+    if not isinstance(cameras, dict) or not cameras:
+        raise ValueError('hardware.cameras must be configured')
+    for name, camera in cameras.items():
+        if camera.get('color_mode', 'rgb') != 'rgb':
+            raise ValueError(f'{name}: model observations require RGB camera output')
+        for key in ('width', 'height'):
+            if type(camera.get(key)) is not int or camera[key] <= 0:
+                raise ValueError(f'{name}.{key} must be a positive integer')
+        number(camera.get('fps'), f'{name}.fps', positive=True)
+        if 'index_or_path' not in camera:
+            raise ValueError(f'{name}.index_or_path must be configured')
     for joint, limits in hardware.get('joint_limits', {}).items():
         if joint not in names or len(limits) != 2:
             raise ValueError(f'Invalid joint_limits: {joint}')
@@ -70,4 +85,8 @@ def load_hardware(config):
     home = hardware.get('home_positions')
     if home is not None and (set(home) != set(names) or any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in home.values())):
         raise ValueError('home_positions must specify all 12 finite joint positions')
+    if home is not None:
+        for joint, (low, high) in hardware.get('joint_limits', {}).items():
+            if not low <= home[joint] <= high:
+                raise ValueError(f'home_positions exceeds joint limits: {joint}')
     return hardware

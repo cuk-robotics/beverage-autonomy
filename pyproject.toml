@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "LeRobot SmolVLA policy with a shared-prefix progress regression head"
 requires-python = ">=3.12"
 dependencies = [
-    "lerobot[dataset,training,smolvla]==0.6.1",
+    "lerobot[dataset,training,smolvla,feetech]==0.6.1",
     "torch",
     "torchvision",
     "huggingface-hub",

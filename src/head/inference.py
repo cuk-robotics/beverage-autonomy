@@ -1,8 +1,7 @@
 """Frozen observation backbone and saved-head inference API."""
 import torch
 from contextlib import nullcontext
-from pathlib import Path
-from src.common.io import read_json
+from src.common.io import project_path, read_json
 from src.common.model_source import resolve_model
 from src.common.checkpoints import checkpoint_path
 from src.head.model import AttentionProgressHead, final_vlm_tokens
@@ -47,14 +46,16 @@ class AttentionProgressPredictor:
     """Load a saved head with exactly the frozen policy used to train it."""
     @classmethod
     def from_pretrained(cls, run_directory, device='cuda', checkpoint='best'):
-        directory = Path(run_directory)
+        directory = project_path(run_directory)
         config = read_json(directory / 'configs/train.json')
         source = read_json(directory / 'metadata/model_source.json')
         model_config = dict(config['model'])
-        if Path(source['local_path']).is_dir():
-            model_config['source'] = source['local_path']
-        else:
-            model_config['revision'] = source['revision']
+        if project_path(source['local_path']).is_dir():
+            model_config['source'] = str(project_path(source['local_path']))
+        elif source.get('repo_id') and source.get('revision'):
+            model_config.update(source=source['repo_id'], revision=source['revision'])
+        elif 'revision' not in source:
+            raise FileNotFoundError(f'Saved local backbone is missing: {source["local_path"]}; restore the model used to train this head')
         predictor = cls()
         predictor.policy, predictor.preprocessor, _ = load_policy(model_config, device)
         predictor.head = AttentionProgressHead.from_pretrained(checkpoint_path(directory, checkpoint) / 'head', device)

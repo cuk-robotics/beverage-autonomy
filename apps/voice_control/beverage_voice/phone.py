@@ -74,6 +74,7 @@ class Server(ThreadingHTTPServer):
         self.closing = False  # 서버를 끄는 중. 강제 종료 뒤의 자동 복귀를 새로 띄우지 않는다
         self.started_at = None
         self.home_from = None  # home을 누를 때의 phase. 주문을 받던 중이었으면 끝난 뒤 다시 받는다
+        self.pending_home = False
         self.events = collections.deque(maxlen=60)  # 팀 화면 최근 기록. 요청과 로봇 이벤트를 같이 쌓는다
         # /status가 그대로 내보내는 값. phase: idle(주문 받음) loading(로봇 준비 중) running stopping hold(정리 중)
         self.state = {"phase": "idle", "job": 0, "drink": None, "source": None, "heard": None, "plan": [],
@@ -105,6 +106,8 @@ class Server(ThreadingHTTPServer):
 
     def refusal(self):
         """지금 주문을 못 받으면 (응답 코드, 본문), 받을 수 있으면 None."""
+        if self.closing:
+            return 503, {'code': 'closing', 'error': 'server is shutting down'}
         phase = self.state["phase"]
         if phase != "idle" or (self.session is not None and self.session.alive):  # 앞 세션이 장치를 놓기 전에는 안 받는다
             return 409, {"code": "hold" if phase == "hold" else "busy", "error": f"not accepting orders ({phase})"}
@@ -127,6 +130,8 @@ class Server(ThreadingHTTPServer):
         task_start(source=manual)를 알릴 때 바뀐다. 미리 바꾸면 끊긴 리스트 task가 수동 실행으로 기록된다.
         """
         with self.lock:
+            if self.closing:
+                return None
             session = self.session
             running = session is not None and session.alive
             if running and (session.mode != "infer" or self.state["phase"] == "stopping"):
@@ -140,6 +145,8 @@ class Server(ThreadingHTTPServer):
     def home(self):
         """팔을 초기 자세로. 돌고 있으면 멈춘다(정상 종료 경로가 복귀를 한다). 쉬고 있으면 home 모드를 띄운다."""
         with self.lock:
+            if self.closing:
+                return 'stopping'
             session = self.session
             if session is not None and session.alive:
                 if self.state["phase"] == "stopping":
@@ -147,6 +154,8 @@ class Server(ThreadingHTTPServer):
                 if session.mode == "home":  # 이미 가는 중이다. 여기서 멈추면 복귀가 아니라 이동이 끊긴다
                     return "home"
                 self.state["phase"] = "stopping"
+                if getattr(self.options, 'backend', 'external') == 'pipeline':
+                    self.pending_home = True
                 action = "stop"
             else:
                 self.home_from = self.state["phase"]
@@ -180,7 +189,7 @@ class Server(ThreadingHTTPServer):
     def resume(self):
         """hold를 풀고 다시 주문을 받는다. hold가 아니면 False."""
         with self.lock:
-            if self.state["phase"] != "hold":
+            if self.closing or self.state["phase"] != "hold":
                 return False
             self.state["phase"] = "idle"
         self.note("resume")
@@ -226,6 +235,11 @@ class Server(ThreadingHTTPServer):
                 # stop을 안 들어 강제로 끝낸 로봇은 복귀를 못 했다. 죽은 프로세스 대신 home을 띄워 초기 자세로 보낸다.
                 # 굳은 home을 다시 home으로 받지는 않는다. 복귀를 끈 실행(--no-return-to-initial-position)도 따른다.
                 session = self.session
+                go_home, self.pending_home = self.pending_home, False
+                if (go_home and not self.closing and not session.forced
+                        and state['last']['reason'] in ('stop', 'complete')):
+                    self.home_from = 'hold'
+                    self._begin(None, 'home', None, [(HOME_TASK, 0.0)], mode='home')
                 if (session.forced and session.mode == "infer" and self.options.return_to_initial_position
                         and getattr(self.options, 'backend', 'external') != 'pipeline'
                         and not self.closing):
@@ -347,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
                 duration_s = request.get("duration_s")
                 seconds = DEFAULT_DURATION_S[task] if duration_s is None else check_manual_duration(duration_s)
                 if self.server.options.duration_s and duration_s is None:
-                    seconds = self.server.options.duration_s
+                    seconds = check_manual_duration(self.server.options.duration_s)
             except (ValueError, KeyError, TypeError, AttributeError) as error:
                 return self.answer(400, {"code": "bad_request", "error": f"expected JSON {{task, duration_s?}}: {error}"},
                                    body[:200].decode("utf-8", "replace"))
@@ -505,10 +519,7 @@ def keep_console_printing():
     os.close(fd)
 
 
-def run_phone(options):
-    keep_console_printing()
-    tokens = resolve_tokens(options)
-    server = Server((options.host, options.port), options, tokens)  # 포트부터 잡는다. 이미 떠 있으면 여기서 멈춘다
+def _serve_phone(server, options, tokens):
     print("Loading the speech model (the first run downloads it)...", flush=True)
     try:  # 못 올려도 서버는 띄운다. 음성만 꺼지고 팀 화면 버튼은 그대로 된다
         options.stt_model, options.stt_device = load_local(options.stt_model, options.stt_device)
@@ -561,3 +572,23 @@ def run_phone(options):
     finally:
         if tunnel:
             tunnel.terminate()
+            try:
+                tunnel.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                tunnel.kill()
+                tunnel.wait(timeout=5)
+
+
+def run_phone(options):
+    keep_console_printing()
+    tokens = resolve_tokens(options)
+    server = Server((options.host, options.port), options, tokens)
+    try:
+        _serve_phone(server, options, tokens)
+    finally:
+        server.closing = True
+        try:
+            if server.stop():
+                server.session.wait(STOP_GRACE_S + 10)
+        finally:
+            server.server_close()

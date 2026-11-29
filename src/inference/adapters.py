@@ -32,15 +32,26 @@ class LeRobotArm:
 
     def disconnect(self):
         # A failed connection can leave one arm open.
+        errors = []
         for arm in (self.robot.left_arm, self.robot.right_arm):
-            if arm.is_connected:
-                arm.disconnect()
-            else:
-                for camera in arm.cameras.values():
+            try:
+                if arm.is_connected:
+                    arm.disconnect()
+            except Exception as error:
+                errors.append(str(error))
+            for camera in arm.cameras.values():
+                try:
                     if camera.is_connected:
                         camera.disconnect()
+                except Exception as error:
+                    errors.append(str(error))
+            try:
                 if arm.bus.is_connected:
                     arm.bus.disconnect()
+            except Exception as error:
+                errors.append(str(error))
+        if errors:
+            raise RuntimeError('; '.join(errors))
 
     def observe(self):
         return self.robot.get_observation()
@@ -112,6 +123,10 @@ def validate_assets(config, hardware):
     cameras = {key.removeprefix('observation.images.') for key in model['input_features'] if key.startswith('observation.images.')}
     if cameras != set(hardware['cameras']):
         raise ValueError('Camera names do not match the trained model')
+    for name, camera in hardware['cameras'].items():
+        expected = model['input_features'][f'observation.images.{name}']['shape']
+        if expected != [3, camera['height'], camera['width']]:
+            raise ValueError(f'Camera resolution differs from the trained model: {name}')
     calibration = project_path(hardware['calibration_dir'])
     for arm in ('left', 'right'):
         if not (calibration / f'{hardware["id"]}_{arm}.json').is_file():

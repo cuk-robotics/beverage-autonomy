@@ -38,12 +38,15 @@ class BeverageController:
         observation = self.robot.observe() if observation is None else observation
         return {key: float(observation[key]) for key in self.robot.joint_names}
 
-    def send(self, action):
+    def validate_target(self, action):
         if set(action) != set(self.robot.joint_names) or any(not math.isfinite(float(x)) for x in action.values()):
             raise ValueError('Action must contain finite targets for all configured joints')
         for joint, (low, high) in self.robot.joint_limits.items():
             if not low <= action[joint] <= high:
                 raise ValueError(f'Target outside configured joint limits: {joint}')
+
+    def send(self, action):
+        self.validate_target(action)
         self.robot.send(action)
 
     def hold(self, seconds):
@@ -55,6 +58,7 @@ class BeverageController:
             self.sleep(min(self.period, max(0, deadline - self.clock())))
 
     def move(self, target, seconds, tolerance, timeout, interruptible=True):
+        self.validate_target(target)
         start = self.positions()
         begun = self.clock()
         while True:

@@ -133,6 +133,8 @@ def resolve_task(value):
 
 def check_manual_duration(duration_s):
     """수동 실행 시간을 float로 돌려준다. 1~300초 밖이거나 숫자가 아니면 ValueError."""
+    if isinstance(duration_s, bool):
+        raise ValueError('duration_s must be a number, not boolean')
     duration_s = float(duration_s)
     if not (math.isfinite(duration_s) and 1 <= duration_s <= MAX_MANUAL_DURATION_S):
         raise ValueError(f"duration_s must be 1-{MAX_MANUAL_DURATION_S:g} s")

@@ -2,7 +2,7 @@
 import hashlib
 import shutil
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import torch
 
@@ -155,8 +155,12 @@ class CombinedPredictor(torch.nn.Module):
         if manifest.get('format') != 'smolvla-progress' or manifest.get('version') not in (2, 3):
             raise ValueError('Expected a single-weight-file package; export again with combine-models')
         for name, digest in manifest['files'].items():
-            path = (directory / name).resolve()
-            if not path.is_relative_to(directory) or file_digest(path) != digest:
+            relative = PurePosixPath(name.replace('\\', '/'))
+            if relative.is_absolute() or '..' in relative.parts or ':' in name:
+                raise ValueError(f'Invalid combined model filename: {name}')
+            # Standard Hugging Face cache files may be symlinks to a blob store.
+            path = directory.joinpath(*relative.parts)
+            if not path.is_file() or file_digest(path) != digest:
                 raise ValueError(f'Combined model file integrity check failed: {name}')
         if manifest['version'] == 3:
             from lerobot_policy_smolvla_progress.modeling_smolvla_progress import SmolVLAProgressPolicy
