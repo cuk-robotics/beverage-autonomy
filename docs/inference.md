@@ -114,6 +114,93 @@ python -c $runMuddler
 python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --tunnel --stt-model small --stt-device cpu
 ```
 
+### 다른 Windows PC에서 실행 준비
+
+같은 SO-101 팔로워 두 대를 옮겨 쓰는 경우, 보정은 기존 파일을 사용하고 COM 포트와 카메라 번호는 연결할 PC에서 다시 확인합니다. 다른 로봇을 쓰는 경우에는 위 장치 설정 예시와 해당 로봇의 보정 파일을 사용합니다.
+
+#### 기존 PC에서 장치 묶음 내보내기
+
+프로젝트 루트에서 검증용 환경을 사용해 실행합니다.
+
+```powershell
+.\.venv\Scripts\python.exe main.py rollout-device export --bundle .cache/rollout-device.zip
+```
+
+ZIP에는 로컬 장치 설정, 양팔 보정 파일, 검사용 SHA-256이 들어 있습니다. ZIP을 새 PC의 해당 저장소 `.cache/rollout-device.zip`에 USB 등으로 옮깁니다. 장치 묶음은 개인 전달용이며 PR에는 소스와 예시 설정이 들어갑니다.
+
+#### 새 PC에서 Python 환경 준비
+
+Windows x64에 NVIDIA GPU 드라이버와 Python 3.12를 준비합니다. PowerShell에서 아래 명령으로 PR 브랜치를 받습니다.
+
+```powershell
+git clone --branch codex/rollout-stabilization https://github.com/cuk-robotics/beverage-autonomy.git
+Set-Location beverage-autonomy
+```
+
+CUDA 12.8 빌드는 기존 검증 환경과 일치합니다. [PyTorch CUDA 12.8 wheel 목록](https://download.pytorch.org/whl/cu128/torch/)
+
+```powershell
+py -3.12 -m venv .venv
+$python = (Resolve-Path -LiteralPath '.\.venv\Scripts\python.exe').Path
+& $python -m pip install --index-url https://download.pytorch.org/whl/cu128 "torch==2.11.0+cu128" "torchvision==0.26.0+cu128"
+& $python -m pip install -e ".[voice]" "transformers==5.5.4" "huggingface-hub==1.33.0" "faster-whisper==1.2.1"
+& $python -m pip check
+& $python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"
+```
+
+`py` 런처가 Python 3.12를 찾지 못하면 설치한 Python 3.12의 `python.exe` 전체 경로를 직접 호출해 가상환경을 만듭니다.
+
+#### 포트와 카메라 확인 후 설정 가져오기
+
+팔로워 USB 연결을 하나씩 확인해 왼팔과 오른팔의 포트를 구분합니다.
+
+```powershell
+& $python -m serial.tools.list_ports -v
+```
+
+OBS 가상 카메라를 시작합니다. 아래 코드가 저장한 사진으로 왼손목·오른손목·탑뷰 번호를 확인합니다. 검증용 설정과 같은 DirectShow 백엔드를 사용하며, 필요하면 `range(10)`의 범위를 늘립니다.
+
+```powershell
+@'
+from pathlib import Path
+import cv2
+
+output = Path('.cache/rollout-camera-preview')
+output.mkdir(parents=True, exist_ok=True)
+for index in range(10):
+    camera = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    try:
+        if camera.isOpened():
+            ok, frame = camera.read()
+            if ok:
+                path = output / f'camera-{index}.jpg'
+                cv2.imwrite(str(path), frame)
+                print(path)
+    finally:
+        camera.release()
+'@ | & $python -
+```
+
+아래 포트와 번호는 예시입니다. 새 PC에서 확인한 값을 대입합니다.
+
+```powershell
+& $python main.py rollout-device import --bundle .cache/rollout-device.zip --left-port COM3 --right-port COM4 --left-wrist 0 --right-wrist 1 --top 2
+& $python main.py prepare-model --config configs/inference/pipeline-rollout.json
+& $python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --validate-only
+```
+
+가져오기는 보정·설정의 체크섬을 확인하고, 기존 로컬 파일과 내용이 다르면 중단합니다. 처음 모델을 내려받고 음성 모델을 시작할 때는 Hugging Face에 접속할 수 있어야 합니다. 장치 없이 주문 흐름을 먼저 확인할 수 있습니다.
+
+```powershell
+& $python main.py voice phone --dry-run --stt-model small --stt-device cpu
+```
+
+폰 접속을 준비하려면 [음성 주문 안내](voice.md)에 따라 `cloudflared`를 설치합니다. 시뮬레이션 서버를 종료한 뒤 아래 명령으로 실제 장치에 연결할 주문 서버를 시작합니다.
+
+```powershell
+& $python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --tunnel --stt-model small --stt-device cpu
+```
+
 ## 구성과 이벤트
 
 대화형 터미널은 현재 진행률과 관절 목표 제한 횟수·최근 값을 두 줄에 갱신합니다. 작업 종료 시 두 줄의 최종 값을 남깁니다. 출력이 파일이나 파이프로 이어질 때는 일반 로그와 JSON 이벤트를 줄 단위로 출력합니다.

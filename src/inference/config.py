@@ -62,7 +62,10 @@ def load_hardware(config):
     path = project_path(config['hardware_config'])
     if not path.is_file():
         raise ValueError(f'Hardware config missing: {path}. Copy configs/inference/hardware.example.json and set ports, cameras and calibration.')
-    hardware = read_json(path)
+    return validate_hardware(read_json(path))
+
+
+def validate_hardware(hardware):
     if hardware['use_degrees'] is not True:
         raise ValueError('Wrist snap requires use_degrees=true, matching the trained policy units')
     names = hardware['joint_names']
