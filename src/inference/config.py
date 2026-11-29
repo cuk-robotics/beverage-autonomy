@@ -14,6 +14,13 @@ def number(value, name, minimum=0, positive=False):
 
 def load_config(path):
     config = read_json(project_path(path))
+    model = config['model']
+    if not isinstance(model['source'], str) or not model['source'].strip():
+        raise ValueError('model.source must be a local directory or Hugging Face model URL/ID')
+    if not isinstance(model.get('revision', 'main'), str) or not model.get('revision', 'main'):
+        raise ValueError('model.revision must be a nonempty revision')
+    if type(model.get('local_files_only', False)) is not bool:
+        raise ValueError('model.local_files_only must be boolean')
     threshold = number(config['progress_threshold'], 'progress_threshold')
     if threshold >= 1:
         raise ValueError('progress_threshold must be less than 1 (0.95 = 95%)')

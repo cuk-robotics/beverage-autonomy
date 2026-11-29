@@ -1,5 +1,10 @@
 {
-  "model_path": "artifacts/checkpoints/combined/beverage-best-standard",
+  "model": {
+    "source": "https://huggingface.co/2chan/beverage-smolvla-progress-20261129-best",
+    "revision": "89704fd6e90949b1272625eabeaf2cb8430226e7",
+    "cache_dir": ".cache/huggingface/hub",
+    "local_files_only": false
+  },
   "hardware_config": "configs/local/hardware.json",
   "device": "cuda",
   "fps": 10,

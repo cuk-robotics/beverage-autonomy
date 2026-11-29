@@ -1,6 +1,6 @@
 {
   "model": {
-    "source": "artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/pretrained_model",
+    "source": "https://huggingface.co/2chan/beverage-smolvla-20261128-best",
     "revision": "d68c533b15f6f0a2a889cb9044d93d09253d6a4e",
     "archive": null,
     "cache_dir": "datasets/progress_models",

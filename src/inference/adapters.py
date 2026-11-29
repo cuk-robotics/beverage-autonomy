@@ -1,5 +1,6 @@
 """Installed LeRobot owns camera I/O, motor limits and policy preprocessing."""
 from src.common.io import project_path, read_json
+from src.common.model_source import resolve_policy_assets
 
 
 class LeRobotArm:
@@ -58,7 +59,7 @@ class PolicyPredictor:
 
         self.torch, self.joint_names = torch, hardware['joint_names']
         self.device = config['device']
-        path = project_path(config['model_path'])
+        path = resolve_policy_assets(config['model'])
         policy_config = PreTrainedConfig.from_pretrained(path)
         if policy_config.type != 'smolvla_progress':
             raise ValueError('Pipeline requires the combined smolvla_progress policy')
@@ -99,10 +100,10 @@ class PolicyPredictor:
 
 
 def validate_assets(config, hardware):
-    """Read local metadata only; never load weights or open a port."""
-    path = project_path(config['model_path'])
+    """Fetch/read config metadata only; never load weights or open a port."""
+    path = resolve_policy_assets(config['model'], metadata_only=True)
     model = read_json(path / 'config.json')
-    if model['type'] != 'smolvla_progress' or not (path / 'model.safetensors').is_file():
+    if model['type'] != 'smolvla_progress':
         raise ValueError('Expected a combined smolvla_progress checkpoint')
     if model['input_features']['observation.state']['shape'] != [len(hardware['joint_names'])]:
         raise ValueError('State dimensions do not match')

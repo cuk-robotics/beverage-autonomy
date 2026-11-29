@@ -21,6 +21,21 @@ def task_sentences():
     return set(TASK_NAMES.values())
 
 
+def prepare(argv=None):
+    """Populate the policy cache before taking orders, without opening devices."""
+    from src.common.model_source import resolve_policy_assets
+    parser = argparse.ArgumentParser(description='Prepare the configured policy cache without robot access')
+    parser.add_argument('--config', default='configs/inference/pipeline.json')
+    parser.add_argument('--policy-path')
+    options = parser.parse_args(argv)
+    config = load_config(options.config)
+    if options.policy_path:
+        config['model'] = dict(config['model'], source=options.policy_path)
+    root = resolve_policy_assets(config['model'])
+    print(f'Policy files ready: {root}', flush=True)
+    return 0
+
+
 def run(argv=None):
     parser = argparse.ArgumentParser(description='Combined policy beverage pipeline')
     parser.add_argument('--config', default='configs/inference/pipeline.json')
@@ -38,7 +53,9 @@ def run(argv=None):
     config = load_config(options.config)
     if options.return_to_initial_position is not None:
         config['return_to_initial_position'] = options.return_to_initial_position
-    for option, key in [('policy_path', 'model_path'), ('device', 'device'), ('fps', 'fps')]:
+    if options.policy_path:
+        config['model'] = dict(config['model'], source=options.policy_path)
+    for option, key in [('device', 'device'), ('fps', 'fps')]:
         if getattr(options, option) is not None:
             config[key] = getattr(options, option)
     number(config['fps'], 'fps', positive=True)

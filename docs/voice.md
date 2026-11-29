@@ -1,6 +1,6 @@
 # 음성 주문과 UI
 
-기본 실행은 프로젝트 루트의 `python main.py voice phone`입니다. 로봇 없는 UI 확인은 `--dry-run`, 학습 모델·실제 장치 설정은 [추론 안내](inference.md)를 따릅니다.
+기본 실행은 프로젝트 루트의 `python main.py voice phone`입니다. 서버 시작 시 config의 Hugging Face 모델 파일을 다운로드/캐시한 뒤 주문을 받습니다. 동일한 고정 revision은 캐시를 재사용하며, GPU 모델 로딩은 주문별 추론 프로세스에서 수행합니다. 로봇 없는 UI 확인은 `--dry-run`, 학습 모델·실제 장치 설정은 [추론 안내](inference.md)를 따릅니다.
 
 ## 음성 입력
 

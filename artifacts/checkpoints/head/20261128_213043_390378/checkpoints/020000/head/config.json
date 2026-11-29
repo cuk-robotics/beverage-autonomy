@@ -1,5 +1,0 @@
-{
-  "input_dim": 960,
-  "hidden_dim": 512,
-  "num_heads": 8
-}

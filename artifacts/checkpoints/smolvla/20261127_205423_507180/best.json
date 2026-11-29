@@ -1,6 +1,0 @@
-{
-  "step": 50000,
-  "loss": 0.036313898861408234,
-  "metric": "validation_loss",
-  "checkpoint": "checkpoints/050000"
-}

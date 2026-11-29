@@ -516,6 +516,9 @@ def run_phone(options):
         server.voice_off = str(error)
     if not options.dry_run:
         check_infer(options)
+        if getattr(options, 'backend', 'external') == 'pipeline' and not options.validate_only:
+            from .inference import prepare_model
+            prepare_model(options)
     tunnel = None
     if options.tunnel:  # 점검을 통과한 뒤에 연다. 못 띄울 서버를 인터넷에 먼저 내놓지 않는다
         tunnel, base = open_tunnel(f"http://{options.host}:{options.port}")

@@ -118,7 +118,7 @@ def validate_options(parser, options):
             parser.error('pipeline uses task_list and configured progress; external detector/target-limit overrides are unsupported')
         if getattr(options, 'infer_extra', []):
             parser.error('pipeline does not accept unknown robot options')
-    if options.dry_run:  # 명령을 출력만 하니 로봇 저장소와 정책이 없어도 된다. 음성 흐름만 이 PC에서 본다
+    if options.dry_run and not integrated:
         options.project_root = options.project_root or Path("smolvla-bimanual-manipulation")
         options.policy_path = options.policy_path or Path("models/YOUR_PRETRAINED_MODEL")
         options.dataset_root = options.dataset_root or Path("data/lerobot/YOUR_DATASET")

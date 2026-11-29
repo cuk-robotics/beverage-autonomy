@@ -86,6 +86,15 @@ def infer_command(options, plan):
     return [*launcher(options), *infer_args(options, plan)]
 
 
+def prepare_model(options):
+    """Download/cache policy files once at server startup, without loading weights."""
+    command = [*launcher(options), 'prepare-model', '--config', str(options.pipeline_config)]
+    if options.policy_path is not None:
+        command += ['--policy-path', str(options.policy_path)]
+    subprocess.run(command, cwd=options.project_root,
+                   env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1'}, check=True)
+
+
 def home_command(options):
     """팔을 초기 자세로 보내는 로봇 쪽 모드. docs/voice.md "home"."""
     if getattr(options, 'backend', 'external') == 'pipeline':
@@ -261,7 +270,12 @@ class Session:
             snap_budget = snap['repetitions'] * 3 * (snap['move_seconds'] + snap['pause_seconds'] + snap['settle_timeout_seconds'])
             budget = LOAD_ALLOWANCE_S + task_budget + len(plan) * config['transition_wait_seconds'] + snap_budget + MAX_MANUAL_DURATION_S + STOP_GRACE_S
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0  # CTRL_BREAK을 이 자식에게만
-        proc = subprocess.Popen(command, cwd=self.options.project_root, env={**os.environ, **CHILD_ENV},
+        child_env = {**os.environ, **CHILD_ENV}
+        if getattr(self.options, 'backend', 'external') == 'pipeline':
+            for key in ('HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE'):
+                if key not in os.environ:
+                    child_env.pop(key, None)
+        proc = subprocess.Popen(command, cwd=self.options.project_root, env=child_env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=flags)
         threading.Thread(target=self._drain_stderr, args=(proc,), daemon=True).start()

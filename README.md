@@ -92,7 +92,7 @@ python main.py voice run --task water --validate-only
 python main.py voice phone
 ```
 
-추론에는 **학습 데이터셋이 필요하지 않습니다.** 결합 모델, 실행 환경, 해당 로봇의 보정 파일과 장치 설정을 사용합니다. 입력은 실시간 관절값과 카메라 영상입니다. 토크나이저·VLM 설정은 Hugging Face 캐시에 준비해야 하며, 서버가 실행하는 자식 추론 프로세스는 오프라인 모드입니다.
+추론에는 **학습 데이터셋이 필요하지 않습니다.** 결합 모델, 실행 환경, 해당 로봇의 보정 파일과 장치 설정을 사용합니다. 입력은 실시간 관절값과 카메라 영상입니다. 결합 모델은 config의 Hugging Face 주소에서 처음 한 번 다운로드하며, 서버가 주문을 받기 전에 모델 파일을 준비합니다. 이후 고정 revision의 파일이 캐시에 있으면 네트워크 조회 없이 재사용합니다. 토크나이저·VLM 설정도 최초 사용 시 캐시가 필요합니다.
 
 ### 주요 설정
 
@@ -100,7 +100,10 @@ python main.py voice phone
 
 | 항목 | 기본값 | 의미 |
 | --- | --- | --- |
-| `model_path` | `artifacts/checkpoints/combined/beverage-best-standard` | 결합 모델 폴더 |
+| `model.source` | 아래 Hugging Face 모델 URL | 결합 모델 주소 또는 로컬 모델 폴더 |
+| `model.revision` | `89704fd6e90949b1272625eabeaf2cb8430226e7` | 재현을 위한 고정 commit |
+| `model.cache_dir` | `.cache/huggingface/hub` | 다운로드 캐시 위치 |
+| `model.local_files_only` | `false` | `true`이면 다운로드 없이 캐시만 사용 |
 | `hardware_config` | `configs/local/hardware.json` | 실제 장치·보정 설정 |
 | `device`, `fps` | `cuda`, `10` | 추론 장치·목표 제어 주기 |
 | `progress_threshold` | `0.95` | 완료 판단 기준, 0~1 |
@@ -128,27 +131,28 @@ python main.py head-visualize --checkpoint best
 데이터 수집은 별도 수집 환경에서 수행합니다. 여기서는 공식 LeRobot v3 데이터의 다운로드·병합·검증과 학습을 관리합니다. 데이터셋 링크는 `configs/data/`, 학습 설정은 `configs/smolvla/`와 `configs/head/`에 있습니다. 평가에는 실행 당시 저장한 revision과 분할의 데이터가 필요합니다. 같은 원본 시연이 원본·병합본·변형본에 중복 포함되지 않도록 분할 출처를 확인해야 합니다.
 
 ```powershell
-python main.py combine-models --smolvla artifacts/checkpoints/smolvla/20261127_205423_507180 --head-run artifacts/checkpoints/head/20261128_213043_390378 --output artifacts/checkpoints/combined/NEW_MODEL
+python main.py combine-models --smolvla artifacts/checkpoints/smolvla/YOUR_RUN --head-run artifacts/checkpoints/head/YOUR_RUN --output artifacts/checkpoints/combined/NEW_MODEL
 ```
 
 결합 출력은 비어 있는 새 경로여야 합니다. 결합 모델은 SmolVLA와 진행률 헤드를 하나의 `model.safetensors`에 저장하고 공식 LeRobot 정책·전후처리 형식으로 사용합니다.
 
-## 보관 모델
+## Hugging Face 모델과 캐시
 
-| 경로 | 내용 |
-| --- | --- |
-| `artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/pretrained_model/` | 액션 정책 베스트 |
-| `artifacts/checkpoints/head/20261128_213043_390378/checkpoints/020000/head/` | 진행률 헤드 베스트 |
-| `artifacts/checkpoints/combined/beverage-best-standard/` | 실제 추론에서 사용하는 결합 모델 |
-
-원본 출처와 파일 해시는 `docs/imports/`에 있습니다. 과거 경로가 남은 출처 기록과 자체 해시를 가진 결합 모델은 원본 보존 자료입니다. 위의 베스트 모델 3개와 로딩에 필요한 설정·메타데이터는 Git에 포함하도록 예외 처리했습니다. 나머지 체크포인트·데이터·장치 보정·토큰·실행 로그·결과물은 Git에서 제외합니다.
-
-가중치 `*.safetensors`는 `.gitattributes`에서 **Git LFS**로 관리합니다. 체크포인트를 커밋하거나 저장소에서 내려받을 PC에는 Git LFS가 필요합니다.
+추론 모델은 [2chan/beverage-smolvla-progress-20261129-best](https://huggingface.co/2chan/beverage-smolvla-progress-20261129-best)입니다. 주소·revision·캐시 위치는 `configs/inference/pipeline.json`의 `model` 항목에서 관리합니다. 기존에 Git으로 배포하던 체크포인트는 제거했으며, 현재 브랜치를 클론한 뒤 모델을 받기 위해 Git LFS를 사용할 필요가 없습니다.
 
 ```powershell
-git lfs install
-git lfs pull
+# 로봇 설정이나 연결 없이 모델 파일만 미리 다운로드
+python main.py prepare-model
+
+# 실제 서버도 주문을 받기 전에 같은 준비 단계를 자동 실행
+python main.py voice phone
 ```
+
+`--validate-only`는 모델의 `config.json`만 다운로드하거나 읽고, 가중치는 다운로드하거나 메모리에 로드하지 않습니다. `--dry-run`은 Hugging Face 모델 없이 시뮬레이션합니다. 네트워크를 끊고 운영하려면 모델과 VLM/토크나이저 캐시를 먼저 준비한 뒤 `model.local_files_only`를 `true`로 설정합니다. 캐시가 불완전하면 중단합니다.
+
+파일 캐시와 GPU 메모리는 별개입니다. 현재 구조는 **주문마다 추론 프로세스를 시작하므로 모델의 GPU 로딩 시간은 남아 있습니다.** 같은 revision을 매번 다시 다운로드하지는 않습니다. 프로세스 종료 시 모델 메모리는 해제되고 디스크 캐시는 유지됩니다.
+
+진행률 헤드 재학습의 기본 액션 모델도 `configs/head/train.json`에서 Hugging Face 주소로 관리합니다. 직접 학습·결합한 새 모델은 `artifacts/checkpoints/`에 생성하며 Git에서는 제외합니다. 원본 이전 출처 기록은 `docs/imports/`에 남아 있습니다. 데이터·다운로드 캐시·보정·토큰·실행 로그도 Git에서 제외합니다.
 
 ## 점검 상태와 남은 확인
 

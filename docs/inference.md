@@ -24,7 +24,10 @@
 
 | 항목 | 기본값 | 의미 |
 | --- | --- | --- |
-| `model_path` | 로컬 `beverage-best-standard` | 액션과 진행률을 함께 출력하는 결합 모델 |
+| `model.source` | `https://huggingface.co/2chan/beverage-smolvla-progress-20261129-best` | 결합 정책 URL 또는 로컬 모델 폴더 |
+| `model.revision` | `89704fd6e90949b1272625eabeaf2cb8430226e7` | 다운로드할 모델의 고정 commit |
+| `model.cache_dir` | `.cache/huggingface/hub` | 로컬 다운로드 캐시 |
+| `model.local_files_only` | `false` | `true`이면 미리 받은 캐시만 사용 |
 | `hardware_config` | `configs/local/hardware.json` | 실제 장치 설정 |
 | `device`, `fps` | `cuda`, `10` | 모델 장치와 목표 제어 주기 |
 | `progress_threshold` | `0.95` | 진행률이 이 값을 **초과**할 때 완료 처리 |
@@ -51,6 +54,8 @@
 
 `joint_names`는 학습 데이터의 state/action 순서와 같아야 합니다. `use_degrees`는 `true`여야 하며, 현재 결합 모델은 양팔 12개 관절과 `left_wrist`, `right_wrist`, `top` 카메라를 사용합니다. `max_relative_target`은 LeRobot의 틱당 목표 변화 제한입니다. 실제 장치에 맞는 `joint_limits`를 지정하면 모델 액션과 스냅 진폭을 검사합니다.
 
+서버는 주문을 받기 전에 Hugging Face 모델 파일을 준비합니다. 고정 revision이 모두 캐시되어 있으면 네트워크 확인 없이 재사용하며, config만 있는 불완전한 캐시는 전체 모델로 취급하지 않습니다. `python main.py prepare-model`로 로봇 없이 파일을 먼저 받을 수 있습니다. 주문별 자식 프로세스가 모델을 GPU에 로드하는 시간은 별도로 발생합니다.
+
 보정 폴더에는 `<id>_left.json`, `<id>_right.json`이 필요합니다. 실행기는 대화형 보정을 시작하지 않으며 저장 보정과 모터 보정이 다르면 중단합니다. 독립적인 초기 자세 이동 버튼을 사용하려면 `home_positions`에 12개 관절의 목표값을 설정합니다.
 
 ## 실행
@@ -61,10 +66,10 @@
 # 로봇·가중치 없이 주문/상태/스냅/완료 흐름 확인
 python main.py voice phone --dry-run
 
-# 실제 설정 검사만 수행. 모터를 열지 않고 가중치를 로드하지 않음
+# 실제 설정 검사. 필요 시 config.json만 다운로드하며 가중치·모터는 열지 않음
 python main.py voice run --task water --validate-only
 
-# 음성 주문 서버 (실제 장치 연결은 주문 수신 후 수행)
+# 모델 파일 준비 후 음성 주문 서버 시작 (실제 장치 연결은 주문 수신 후 수행)
 python main.py voice phone
 
 # 다른 파이프라인 설정 사용
