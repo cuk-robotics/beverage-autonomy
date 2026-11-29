@@ -1,0 +1,41 @@
+{
+  "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\merged\\deef16e984f5168d-8d23b866",
+  "repo_id": "local/beverage_merged",
+  "fingerprint": "deef16e984f5168daf973160dcd10fc659c9019a3c21375a7f8166c552b134c2",
+  "sources": [
+    {
+      "repo_id": "lmsforAI/so101_muddler_retrieve_p1_merged50_20261109_masked",
+      "commit": "ba4326800e64a54d1ac597edb0fbe58ac3350a06"
+    },
+    {
+      "repo_id": "lmsforAI/so101_muddler_p1_supplement_insert_20261115_masked",
+      "commit": "1685ece7aafca39e4fee935cd4fd02f7d441e161"
+    },
+    {
+      "repo_id": "lmsforAI/so101_muddler_p1_supplement_retrieve_20261115_masked",
+      "commit": "71506b59d9ecc0de38aebb36bacf0b8171c47602"
+    },
+    {
+      "repo_id": "lmsforAI/so101_muddler_insert_p1_merged50_20261109_masked",
+      "commit": "b6736f38109b08b912dbed7642a5eb8df1f7b6a8"
+    },
+    {
+      "repo_id": "lmsforAI/so101_muddler_insert_p1_coffee30_matcha20_20261124_masked",
+      "commit": "72742e8ea5a059daf49e541c08b5004bc7d8fa4d"
+    },
+    {
+      "repo_id": "lmsforAI/so101_muddler_retrieve_p1_coffee30_matcha20_20261124_masked",
+      "commit": "b1687b4943d6fe7c4c8b02a689f67e53ef8c4e85"
+    },
+    {
+      "repo_id": "lmsforAI/so101_water_masked_100",
+      "commit": "2e545742789aa85da01b95888cdc7837163ce9d7"
+    },
+    {
+      "repo_id": "lmsforAI/so101_powder_masked_150",
+      "commit": "f1a000c5f2f541ec2641c2549cb25e9d3d8b66e6"
+    }
+  ],
+  "info_sha256": "f77587bac747a8c5b40c55292680583ef622c9ab1405bab75f2eb391e5cd4d42",
+  "provenance_sha256": "978090041ac8ed4012e7ba8f75d1ef7396a7a289206c6303ea6c82570b4dfc68"
+}

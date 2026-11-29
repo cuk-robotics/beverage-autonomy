@@ -1,0 +1,101 @@
+{
+  "policy_source": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\Beverage_SmolVLA\\ckpt\\smolvla\\20261127_205423_507180\\checkpoints\\050000\\pretrained_model",
+  "policy_best": {
+    "step": 50000,
+    "loss": 0.036313898861408234,
+    "metric": "validation_loss",
+    "checkpoint": "checkpoints/050000"
+  },
+  "head_run": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\Beverage_SmolVLA\\ckpt\\head\\20261128_213043_390378",
+  "head_checkpoint": {
+    "step": 20000,
+    "loss": 0.0012361279801021594,
+    "metric": "progress_validation_mse",
+    "checkpoint": "checkpoints/020000",
+    "frames": 50261,
+    "mse": 0.0012361279801021594,
+    "mae_percentage_points": 2.44972540614089,
+    "rmse_percentage_points": 3.515861174879007,
+    "per_task": {
+      "Lift the muddler out of the cup and return it to its holder.": {
+        "frames": 5155,
+        "mse": 0.0008896866066126335,
+        "mae_percentage_points": 2.3843737662192632,
+        "rmse_percentage_points": 2.9827614832779266
+      },
+      "Pick up the muddler and lower it into the cup.": {
+        "frames": 9165,
+        "mse": 0.0011107875140573878,
+        "mae_percentage_points": 2.665346515386793,
+        "rmse_percentage_points": 3.3328479024062703
+      },
+      "Pour water into the cup.": {
+        "frames": 11206,
+        "mse": 0.0013019769310279343,
+        "mae_percentage_points": 2.449917203156494,
+        "rmse_percentage_points": 3.6082917440638504
+      },
+      "Pour coffee powder from the red-lidded container into the cup.": {
+        "frames": 12037,
+        "mse": 0.0014082743358127933,
+        "mae_percentage_points": 2.3764494793916513,
+        "rmse_percentage_points": 3.752698143753096
+      },
+      "Pour green tea latte powder from the green-lidded container into the cup.": {
+        "frames": 12698,
+        "mse": 0.0012459422519481196,
+        "mae_percentage_points": 2.389920184096554,
+        "rmse_percentage_points": 3.529790718935217
+      }
+    }
+  },
+  "head_model_source": {
+    "source": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\Beverage_SmolVLA\\ckpt\\smolvla\\20261127_205423_507180\\checkpoints\\050000\\pretrained_model",
+    "local_path": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\Beverage_SmolVLA\\ckpt\\smolvla\\20261127_205423_507180\\checkpoints\\050000\\pretrained_model",
+    "vlm_model_name": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    "num_vlm_layers": 16,
+    "backbone_only": true,
+    "loaded_tensors": 346,
+    "backbone_parameters": 302888064,
+    "rename_map": {}
+  },
+  "head_test": {
+    "selected_step": 20000,
+    "frames": 50319,
+    "mse": 0.0015055720509223609,
+    "mae_percentage_points": 2.685692531881842,
+    "rmse_percentage_points": 3.8801701649829234,
+    "per_task": {
+      "Lift the muddler out of the cup and return it to its holder.": {
+        "frames": 5163,
+        "mse": 0.0014347043397448622,
+        "mae_percentage_points": 2.8656621585175635,
+        "rmse_percentage_points": 3.7877491201832023
+      },
+      "Pick up the muddler and lower it into the cup.": {
+        "frames": 8532,
+        "mse": 0.001076617386540867,
+        "mae_percentage_points": 2.6271285585259196,
+        "rmse_percentage_points": 3.281184826462641
+      },
+      "Pour water into the cup.": {
+        "frames": 11615,
+        "mse": 0.0015228204552604834,
+        "mae_percentage_points": 2.739306546876378,
+        "rmse_percentage_points": 3.9023332190632862
+      },
+      "Pour coffee powder from the red-lidded container into the cup.": {
+        "frames": 12186,
+        "mse": 0.0022564560341901303,
+        "mae_percentage_points": 2.7672039635629857,
+        "rmse_percentage_points": 4.7502168731439305
+      },
+      "Pour green tea latte powder from the green-lidded container into the cup.": {
+        "frames": 12823,
+        "mse": 0.0010903118741187538,
+        "mae_percentage_points": 2.5261713237187413,
+        "rmse_percentage_points": 3.301987089797224
+      }
+    }
+  }
+}

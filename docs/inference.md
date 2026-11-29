@@ -1,0 +1,85 @@
+# 음성 주문과 진행률 기반 추론
+
+음성 앱의 기본 backend는 `pipeline`입니다. 주문을 학습 데이터의 작업 문장 목록으로 바꾸고, 이 저장소의 결합 SmolVLA·진행률 모델로 실행합니다. 로봇의 관측·관절 명령·보정과 모델 전후처리는 설치된 LeRobot을 사용합니다.
+
+```text
+음성 주문 → 음료 선택 → 가루 / 물 / 머들러 넣기 / 머들러 꺼내기
+                        ↓ 현재 작업 문장 + 관측
+                    결합 학습 모델
+                   ↙             ↘
+         역정규화한 액션 → 로봇   진행률 → 웹 UI
+                                  ↓ 95% 초과
+                             현재 자세 유지 2초
+                                  ↓
+              일반 작업: 다음 문장 / 머들러 넣기: 손목 스냅
+                                  ↓
+                           머들러 꺼내기 완료
+                                  ↓
+                         UI: 음료 제조 완료
+```
+
+## 설정
+
+[configs/inference/pipeline.json](../configs/inference/pipeline.json)을 수정합니다. 상대경로는 프로젝트 루트 기준입니다.
+
+| 항목 | 기본값 | 의미 |
+| --- | --- | --- |
+| `model_path` | 로컬 `beverage-best-standard` | 액션과 진행률을 함께 출력하는 결합 모델 |
+| `hardware_config` | `configs/local/hardware.json` | 실제 장치 설정 |
+| `device`, `fps` | `cuda`, `10` | 모델 장치와 목표 제어 주기 |
+| `progress_threshold` | `0.95` | 진행률이 이 값을 **초과**할 때 완료 처리 |
+| `transition_wait_seconds` | `2.0` | 완료 감지 뒤 현재 자세를 유지하는 시간 |
+| `task_timeout_seconds` | `150.0` | 작업별 모델 추론 제한 시간. 초과하면 전체 작업을 중단 |
+| `snap.joints` | `["right_wrist_roll.pos"]` | 오른팔 손목 회전 관절 |
+| `snap.angle_degrees` | `10.0` | 스냅 시작 시 실제 각도를 기준으로 한 ±각도 |
+| `snap.repetitions` | `5` | 기준각 → +각도 → −각도 → 기준각 왕복 횟수 |
+| `snap.move_seconds` | `0.3` | 각 목표각으로 이동하는 보간 시간 |
+| `snap.pause_seconds` | `0.1` | 각 목표각 도착 뒤 유지 시간 |
+| `snap.tolerance_degrees` | `2.0` | 실제 관절값의 목표 도착 허용 오차 |
+| `snap.settle_timeout_seconds` | `3.0` | 보간 뒤 목표에 도달하기까지 추가 제한 시간 |
+| `return_to_initial_position` | `false` | 정상 완료 후 실행 시작 자세로 복귀 여부 |
+
+진행률 기준은 한 번 넘으면 확정합니다. 2초 동안 계속 기준을 넘어야 한다는 조건은 없습니다. 대기 중에는 모델 액션을 보내지 않고 실제 측정한 현재 자세를 유지합니다. 마지막 꺼내기 작업에도 같은 완료 기준과 대기를 적용한 뒤 완료를 표시합니다.
+
+스냅은 작업 목록에서 머들러 넣기 바로 다음이 꺼내기일 때 그 사이에 삽입합니다. 기준각은 스냅 시작 때 한 번 측정하며 누적 가산하지 않습니다. 다른 관절은 그 시점의 자세를 유지합니다. 꺼내기 작업을 시작할 때 모델의 액션 큐와 전후처리 상태를 초기화합니다.
+
+중지·수동 작업 전환은 추론, 대기, 스냅 중에도 처리합니다. 시간 초과·잘못된 진행률·목표 도달 실패는 완료로 표시하지 않습니다. 소프트웨어 중지는 비상정지가 아닙니다. 중지 시 새 액션을 중단하고 장치를 해제하며, 기본 설정에서는 자동 복귀를 수행하지 않습니다.
+
+## 실제 장치 준비
+
+`configs/inference/hardware.example.json`을 `configs/local/hardware.json`으로 복사한 뒤 실제 포트·카메라·로봇 ID·보정 위치를 설정합니다. 예시 포트와 카메라 번호는 실제 장치 정보가 아닙니다. 기존 로컬 파일은 보존합니다.
+
+`joint_names`는 학습 데이터의 state/action 순서와 같아야 합니다. `use_degrees`는 `true`여야 하며, 현재 결합 모델은 양팔 12개 관절과 `left_wrist`, `right_wrist`, `top` 카메라를 사용합니다. `max_relative_target`은 LeRobot의 틱당 목표 변화 제한입니다. 실제 장치에 맞는 `joint_limits`를 지정하면 모델 액션과 스냅 진폭을 검사합니다.
+
+보정 폴더에는 `<id>_left.json`, `<id>_right.json`이 필요합니다. 실행기는 대화형 보정을 시작하지 않으며 저장 보정과 모터 보정이 다르면 중단합니다. 독립적인 초기 자세 이동 버튼을 사용하려면 `home_positions`에 12개 관절의 목표값을 설정합니다.
+
+## 실행
+
+프로젝트 루트에서 실행합니다.
+
+```powershell
+# 로봇·가중치 없이 주문/상태/스냅/완료 흐름 확인
+python main.py voice phone --dry-run
+
+# 실제 설정 검사만 수행. 모터를 열지 않고 가중치를 로드하지 않음
+python main.py voice run --task water --validate-only
+
+# 음성 주문 서버 (실제 장치 연결은 주문 수신 후 수행)
+python main.py voice phone
+
+# 다른 파이프라인 설정 사용
+python main.py voice phone --pipeline-config configs/inference/pipeline.json
+```
+
+음성 인식은 선택 의존성 `faster-whisper`가 필요합니다. 토큰과 음성 인식 설정은 [음성/UI 안내](voice.md)를 따릅니다. 시뮬레이션의 진행률과 액션은 가짜 값이며 실제 모델의 성능 검증을 의미하지 않습니다.
+
+이전 외부 실행 방식은 `--backend external`을 명시하면 사용할 수 있습니다. 외부 backend의 `--end-detector`와 작업 시간 설정은 통합 파이프라인과 별개입니다. 통합 backend에서 사용하지 않는 외부 장치 옵션 대신 `pipeline.json`과 `hardware.json`을 수정합니다.
+
+## 구성과 이벤트
+
+- `src/inference/controller.py`: 작업 전환·대기·스냅 제어, 장치와 무관한 상태 흐름.
+- `src/inference/adapters.py`: 결합 모델 전후처리, 관측과 액션 매핑, 공식 LeRobot 연결.
+- `src/inference/runtime.py`: 작업 목록과 표준 입력 명령을 받는 자식 프로세스.
+- `src/inference/simulation.py`: 로봇/모델 없는 시뮬레이션.
+
+자식은 `BEVERAGE {JSON}` 형태로 `ready`, `task_start`, `progress`, `transition_wait`, `snap_start`, `snap_progress`, `snap_end`, `task_end`, `done`을 전달합니다. `progress`는 0~1입니다. UI는 진행률을 퍼센트로 표시하고 스냅 중에는 현재 반복 횟수를 표시합니다. 작업이 모두 끝나고 장치 해제까지 완료된 뒤에만 `done.reason=complete`로 음료 제조 완료를 표시합니다.

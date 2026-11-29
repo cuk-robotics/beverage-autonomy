@@ -1,0 +1,10 @@
+{
+  "source": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\artifacts\\checkpoints\\smolvla\\20261127_205423_507180\\checkpoints\\050000\\pretrained_model",
+  "local_path": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\artifacts\\checkpoints\\smolvla\\20261127_205423_507180\\checkpoints\\050000\\pretrained_model",
+  "vlm_model_name": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+  "num_vlm_layers": 16,
+  "backbone_only": true,
+  "loaded_tensors": 346,
+  "backbone_parameters": 302888064,
+  "rename_map": {}
+}

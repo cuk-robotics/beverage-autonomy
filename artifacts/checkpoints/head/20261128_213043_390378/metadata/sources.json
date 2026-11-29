@@ -1,0 +1,42 @@
+[
+  {
+    "repo_id": "lmsforAI/so101_muddler_retrieve_p1_merged50_20261109_masked",
+    "revision": "ba4326800e64a54d1ac597edb0fbe58ac3350a06",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_retrieve_p1_merged50_20261109_masked\\ba4326800e64a54d1ac597edb0fbe58ac3350a06"
+  },
+  {
+    "repo_id": "lmsforAI/so101_muddler_p1_supplement_insert_20261115_masked",
+    "revision": "1685ece7aafca39e4fee935cd4fd02f7d441e161",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_p1_supplement_insert_20261115_masked\\1685ece7aafca39e4fee935cd4fd02f7d441e161"
+  },
+  {
+    "repo_id": "lmsforAI/so101_muddler_p1_supplement_retrieve_20261115_masked",
+    "revision": "71506b59d9ecc0de38aebb36bacf0b8171c47602",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_p1_supplement_retrieve_20261115_masked\\71506b59d9ecc0de38aebb36bacf0b8171c47602"
+  },
+  {
+    "repo_id": "lmsforAI/so101_muddler_insert_p1_merged50_20261109_masked",
+    "revision": "b6736f38109b08b912dbed7642a5eb8df1f7b6a8",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_insert_p1_merged50_20261109_masked\\b6736f38109b08b912dbed7642a5eb8df1f7b6a8"
+  },
+  {
+    "repo_id": "lmsforAI/so101_muddler_insert_p1_coffee30_matcha20_20261124_masked",
+    "revision": "72742e8ea5a059daf49e541c08b5004bc7d8fa4d",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_insert_p1_coffee30_matcha20_20261124_masked\\72742e8ea5a059daf49e541c08b5004bc7d8fa4d"
+  },
+  {
+    "repo_id": "lmsforAI/so101_muddler_retrieve_p1_coffee30_matcha20_20261124_masked",
+    "revision": "b1687b4943d6fe7c4c8b02a689f67e53ef8c4e85",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_muddler_retrieve_p1_coffee30_matcha20_20261124_masked\\b1687b4943d6fe7c4c8b02a689f67e53ef8c4e85"
+  },
+  {
+    "repo_id": "lmsforAI/so101_water_masked_100",
+    "revision": "2e545742789aa85da01b95888cdc7837163ce9d7",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_water_masked_100\\2e545742789aa85da01b95888cdc7837163ce9d7"
+  },
+  {
+    "repo_id": "lmsforAI/so101_powder_masked_150",
+    "revision": "f1a000c5f2f541ec2641c2549cb25e9d3d8b66e6",
+    "root": "C:\\Users\\echan\\Desktop\\프로젝트\\2026-2\\beverage-autonomy\\datasets\\sources\\lmsforAI\\so101_powder_masked_150\\f1a000c5f2f541ec2641c2549cb25e9d3d8b66e6"
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "format": "smolvla-progress",
+  "version": 3,
+  "weights": "model.safetensors",
+  "policy": ".",
+  "head": ".",
+  "inference": "shared-prefix",
+  "prefix_precision": "float32",
+  "vlm_model_name": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+  "feature_precision": "bfloat16",
+  "files": {
+    "config.json": "9e655e6861785d527da6b91969533aaf52a9bce8ec5e3ccffb2012c9f8196f71",
+    "model.safetensors": "78584d9a0c5fc37b88af05432c745ae2e83debc06711ed334c78cb9c4cc6f354",
+    "policy_postprocessor.json": "4381f88cb5394d668aeeb3fea5543679376aef88959c237a296a8474a8de6460",
+    "policy_postprocessor_step_0_unnormalizer_processor.safetensors": "293afd0d30ecee1206497cac694fe25f46f274559756fd12bd9552158a72d1d9",
+    "policy_preprocessor.json": "f949ed5d436727fc8233ed843597035e48a3aab4665231aa67d57664287b9c97",
+    "policy_preprocessor_step_5_normalizer_processor.safetensors": "02f2e0600bead7ebbba2d46444763fe5b609fe9a935debdf9044984be6ee598c",
+    "provenance.json": "767e18dc0c61d33ad10469e8d7e2168098a82bffa43bb41e7dc7ec0ebc85ec7a",
+    "train_config.json": "09e6a4cd3724ee03220b9cd6673d2709ae3155a039551c0beac837e84847f15f"
+  }
+}

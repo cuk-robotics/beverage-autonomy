@@ -1,0 +1,19 @@
+{
+  "model_path": "artifacts/checkpoints/combined/beverage-best-standard",
+  "hardware_config": "configs/local/hardware.json",
+  "device": "cuda",
+  "fps": 10,
+  "progress_threshold": 0.95,
+  "transition_wait_seconds": 2.0,
+  "task_timeout_seconds": 150.0,
+  "return_to_initial_position": false,
+  "snap": {
+    "joints": ["right_wrist_roll.pos"],
+    "angle_degrees": 10.0,
+    "repetitions": 5,
+    "move_seconds": 0.3,
+    "pause_seconds": 0.1,
+    "tolerance_degrees": 2.0,
+    "settle_timeout_seconds": 3.0
+  }
+}

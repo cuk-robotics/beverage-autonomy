@@ -1,0 +1,25 @@
+{
+  "urls": [
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_retrieve_p1_merged50_20261109_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_p1_supplement_insert_20261115_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_p1_supplement_retrieve_20261115_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_insert_p1_merged50_20261109_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_insert_p1_coffee30_matcha20_20261124_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_retrieve_p1_coffee30_matcha20_20261124_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_water_masked_100",
+    "https://huggingface.co/datasets/lmsforAI/so101_powder_masked_150"
+  ],
+  "temp": [
+    "https://huggingface.co/datasets/lmsforAI/so101_stir_merged50_20261031_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_powder_icetea_v2_merged35_20261019",
+    "https://huggingface.co/datasets/lmsforAI/so101_powder_coffee_v2_merged35_20261019",
+    "https://huggingface.co/datasets/lmsforAI/so101_powder_coffee_v2_merged35_20261019",
+    "https://huggingface.co/datasets/lmsforAI/so101_powder_greentea_v2_merged35_20261019",
+    "https://huggingface.co/datasets/lmsforAI/so101_water_v2_merged54_20261020",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_insert_p1_merged50_20261109_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_retrieve_p1_merged50_20261109_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_p1_supplement_insert_20261115_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_p1_supplement_retrieve_20261115_masked",
+    "https://huggingface.co/datasets/lmsforAI/so101_muddler_p1_supplement_recovery_20261115_masked"
+  ]
+}

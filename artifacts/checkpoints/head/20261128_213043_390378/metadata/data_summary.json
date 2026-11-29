@@ -1,0 +1,14 @@
+{
+  "train": {
+    "episodes": 374,
+    "frames": 391703
+  },
+  "validation": {
+    "episodes": 48,
+    "frames": 50261
+  },
+  "test": {
+    "episodes": 48,
+    "frames": 50319
+  }
+}

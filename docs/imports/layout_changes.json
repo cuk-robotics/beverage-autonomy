@@ -1,0 +1,35 @@
+{
+  "moves": {
+    "voice_control/": "apps/voice_control/",
+    "lerobot_policy_smolvla_progress/": "plugins/lerobot_policy_smolvla_progress/",
+    "ckpt/": "artifacts/checkpoints/",
+    "outputs/": "artifacts/results/",
+    "configs/dataset_links.json": "configs/data/dataset_links.json"
+  },
+  "removed": [
+    "episode_end_detector/",
+    "inference_example.py",
+    "voice_control/robot_side/beverage-autonomy.patch"
+  ],
+  "updated_runtime_paths": [
+    "src/common/checkpoints.py",
+    "src/head/video.py",
+    "src/smolvla/training.py",
+    "tests/smoke/combined.py",
+    "tests/smoke/standard_policy.py",
+    "tests/unit/common/test_project_commands.py",
+    "configs/head/test.json",
+    "configs/head/train.json",
+    "configs/head/visualize.json",
+    "configs/smolvla/train.json",
+    "artifacts/checkpoints/head/20261128_213043_390378/configs/train.json",
+    "artifacts/checkpoints/head/20261128_213043_390378/metadata/model_source.json",
+    "artifacts/checkpoints/smolvla/20261127_205423_507180/configs/resolved_config.json",
+    "artifacts/checkpoints/smolvla/20261127_205423_507180/configs/train.json",
+    "artifacts/checkpoints/smolvla/20261127_205423_507180/metadata/resolved_config.json",
+    "artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/pretrained_model/train_config.json",
+    "artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/run/resolved_config.json",
+    "artifacts/results/head_visualization/20261128_213043_390378_step020000_20261129_104237_328643/results.json"
+  ],
+  "historical_records": "The original import manifest and combined export remain unchanged. Apply these moves when reading their original paths."
+}

@@ -1,0 +1,42 @@
+{
+  "step": 20000,
+  "loss": 0.0012361279801021594,
+  "metric": "progress_validation_mse",
+  "checkpoint": "checkpoints/020000",
+  "frames": 50261,
+  "mse": 0.0012361279801021594,
+  "mae_percentage_points": 2.44972540614089,
+  "rmse_percentage_points": 3.515861174879007,
+  "per_task": {
+    "Lift the muddler out of the cup and return it to its holder.": {
+      "frames": 5155,
+      "mse": 0.0008896866066126335,
+      "mae_percentage_points": 2.3843737662192632,
+      "rmse_percentage_points": 2.9827614832779266
+    },
+    "Pick up the muddler and lower it into the cup.": {
+      "frames": 9165,
+      "mse": 0.0011107875140573878,
+      "mae_percentage_points": 2.665346515386793,
+      "rmse_percentage_points": 3.3328479024062703
+    },
+    "Pour water into the cup.": {
+      "frames": 11206,
+      "mse": 0.0013019769310279343,
+      "mae_percentage_points": 2.449917203156494,
+      "rmse_percentage_points": 3.6082917440638504
+    },
+    "Pour coffee powder from the red-lidded container into the cup.": {
+      "frames": 12037,
+      "mse": 0.0014082743358127933,
+      "mae_percentage_points": 2.3764494793916513,
+      "rmse_percentage_points": 3.752698143753096
+    },
+    "Pour green tea latte powder from the green-lidded container into the cup.": {
+      "frames": 12698,
+      "mse": 0.0012459422519481196,
+      "mae_percentage_points": 2.389920184096554,
+      "rmse_percentage_points": 3.529790718935217
+    }
+  }
+}

@@ -33,9 +33,12 @@ stored_tokens
 /recordings/
 /models/
 /checkpoints/
+/ckpt/
 /outputs/
+/artifacts/*
 /runs/
 /logs/
+/apps/voice_control/runs.jsonl
 .cache/
 wandb/
 *.safetensors
@@ -50,6 +53,30 @@ wandb/
 *.mov
 *.wav
 *.rrd
+*.log
+
+# Selected best checkpoints and their loading/provenance metadata
+!/artifacts/checkpoints/
+/artifacts/checkpoints/*
+!/artifacts/checkpoints/combined/
+!/artifacts/checkpoints/head/
+!/artifacts/checkpoints/smolvla/
+/artifacts/checkpoints/combined/*
+/artifacts/checkpoints/head/*
+/artifacts/checkpoints/smolvla/*
+!/artifacts/checkpoints/combined/beverage-best-standard/
+!/artifacts/checkpoints/combined/beverage-best-standard/**
+!/artifacts/checkpoints/head/20261128_213043_390378/
+!/artifacts/checkpoints/head/20261128_213043_390378/**
+!/artifacts/checkpoints/smolvla/20261127_205423_507180/
+!/artifacts/checkpoints/smolvla/20261127_205423_507180/**
+/artifacts/checkpoints/head/20261128_213043_390378/checkpoints/*
+!/artifacts/checkpoints/head/20261128_213043_390378/checkpoints/020000/
+!/artifacts/checkpoints/head/20261128_213043_390378/checkpoints/020000/**
+/artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/*
+!/artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/
+!/artifacts/checkpoints/smolvla/20261127_205423_507180/checkpoints/050000/**
+**/training_state/
 *.log
 
 # Local context and editor state
