@@ -120,13 +120,13 @@ python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.
 
 #### 기존 PC에서 장치 묶음 내보내기
 
-프로젝트 루트에서 검증용 환경을 사용해 실행합니다.
+같은 로봇의 보정이나 장치 설정을 갱신할 때는 기존 PC의 프로젝트 루트에서 아래 명령으로 ZIP을 만듭니다. 같은 위치에 예전 ZIP이 있다면 다른 이름으로 옮긴 뒤 실행합니다.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py rollout-device export --bundle .cache/rollout-device.zip
 ```
 
-ZIP에는 로컬 장치 설정, 양팔 보정 파일, 검사용 SHA-256이 들어 있습니다. ZIP을 새 PC의 해당 저장소 `.cache/rollout-device.zip`에 USB 등으로 옮깁니다. 장치 묶음은 개인 전달용이며 PR에는 소스와 예시 설정이 들어갑니다.
+ZIP에는 로컬 장치 설정, 양팔 보정 파일, 검사용 SHA-256이 들어 있습니다.
 
 #### 새 PC에서 Python 환경 준비
 
@@ -149,6 +149,12 @@ $python = (Resolve-Path -LiteralPath '.\.venv\Scripts\python.exe').Path
 ```
 
 `py` 런처가 Python 3.12를 찾지 못하면 설치한 Python 3.12의 `python.exe` 전체 경로를 직접 호출해 가상환경을 만듭니다.
+
+#### 장치 묶음 내려받기
+
+권한을 받은 Google 계정으로 로그인해 ZIP을 내려받습니다. [양팔 보정 및 장치 설정 ZIP 다운로드](https://drive.google.com/file/d/1tIQ0vnWyEFTn-6n0tPSp03Vi85lFbbo2/view?usp=sharing)
+
+새 PC의 저장소 루트에 `.cache` 폴더를 만들고 내려받은 파일을 `.cache/rollout-device.zip`으로 저장합니다. 압축을 풀지 않은 상태로 아래 가져오기 명령에 사용합니다.
 
 #### 포트와 카메라 확인 후 설정 가져오기
 
