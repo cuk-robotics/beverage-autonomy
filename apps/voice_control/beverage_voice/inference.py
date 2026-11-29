@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+from src.common.console import FORWARD_LIMITS, console
+
 from .tasks import MAX_MANUAL_DURATION_S
 
 # 추론 중에 Hugging Face 서버에 접속하지 않게 한다. 로봇 저장소 docs/inference.md, infer_beverage.bat과 같은 설정.
@@ -29,6 +31,8 @@ from .tasks import MAX_MANUAL_DURATION_S
 CHILD_ENV = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
 # 켜져 있을 때만 붙이는 infer 플래그. 속성 이름이 그대로 옵션 이름이 된다 (no_target_limit -> --no-target-limit).
 FORWARDED_FLAGS = ("validate_only", "no_target_limit", "return_to_initial_position")
+
+
 EVENT_PREFIX = "BEVERAGE "
 HOME_TASK = "home"         # 상태 표시용 이름. task 문장이 아니다
 STOP_GRACE_S = 20.0        # stop 뒤 복귀(3초)와 연결 해제가 끝나기를 기다리는 시간. 넘기면 강제 종료
@@ -199,7 +203,7 @@ class Session:
             if code == 0:
                 self._emit(done)
             else:
-                self._emit({"event": "done", "reason": "error", "message": self._tail(code)})
+                self._emit({"event": "done", "reason": "error", "message": self._tail(code, done)})
         elif self.result is None:  # done 이벤트 없이 끝났다
             if self.options.validate_only and code == 0:
                 self._emit({"event": "done", "reason": "complete"})
@@ -249,7 +253,7 @@ class Session:
             if code == 0 and done:
                 self._emit(done)
             else:
-                self._emit({'event': 'done', 'reason': 'error', 'message': self._tail(code)})
+                self._emit({'event': 'done', 'reason': 'error', 'message': self._tail(code, done)})
             return
         self._emit({"event": "ready"})
         self._emit({"event": "task_start", "index": 1, "total": 1, "task": HOME_TASK, "source": "home"})
@@ -276,6 +280,8 @@ class Session:
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0  # CTRL_BREAK을 이 자식에게만
         child_env = {**os.environ, **CHILD_ENV}
         if getattr(self.options, 'backend', 'external') == 'pipeline':
+            if console.live:
+                child_env[FORWARD_LIMITS] = '1'
             for key in ('HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE'):
                 if key not in os.environ:
                     child_env.pop(key, None)
@@ -312,7 +318,7 @@ class Session:
 
     def _enforce_stop(self, proc):
         if not self._wait_exit(proc, STOP_GRACE_S):
-            print("robot process did not stop; terminating (no return to initial position)", flush=True)
+            console.message("robot process did not stop; terminating (no return to initial position)", flush=True)
             self.stderr_tail.append(f"did not stop within {STOP_GRACE_S:g}s; terminated without returning to the initial position")
             self.forced = True
             proc.terminate()
@@ -341,7 +347,7 @@ class Session:
                 try:
                     event = json.loads(line[len(EVENT_PREFIX):])
                 except ValueError:
-                    print(line, end="", flush=True)
+                    console.message(line, end="", flush=True)
                     continue
                 if event.get("event") == "done":
                     event.setdefault("message", "")
@@ -351,13 +357,13 @@ class Session:
             else:
                 if line.startswith("WARNING"):  # 로봇은 "WARNING: not in .../tasks.parquet"를 stdout에 찍는다. 팀 화면에도 남긴다
                     self.stderr_tail.append(line.rstrip("\n"))
-                print(line, end="", flush=True)
+                console.message(line, end="", flush=True)
         proc.stdout.close()
 
     def _drain_stderr(self, proc):
         for line in proc.stderr:
             self.stderr_tail.append(line.rstrip("\n"))
-            print(line, end="", file=sys.stderr, flush=True)  # 로봇 쪽 로그는 콘솔에서도 계속 보이게
+            console.message(line, end="", file=sys.stderr, flush=True)  # 로봇 쪽 로그는 콘솔에서도 계속 보이게
         proc.stderr.close()
 
     def _watchdog(self, proc, budget):
@@ -368,7 +374,7 @@ class Session:
                 return
         if proc.poll() is not None:
             return
-        print(f"robot process exceeded {budget:.0f}s; sending stop", flush=True)
+        console.message(f"robot process exceeded {budget:.0f}s; sending stop", flush=True)
         self.stop()
 
     @staticmethod
@@ -395,9 +401,12 @@ class Session:
         except (OSError, ValueError):
             pass
 
-    def _tail(self, code):
+    def _tail(self, code, done=None):
         lines = list(self.stderr_tail)[-12:]
         head = f"robot process exited with code {code}" if code not in (None, 0) else "robot process ended without a done event"
+        if done and done.get("message"):
+            lines.insert(0, head)
+            head = done["message"]
         return head + ("\n" + "\n".join(lines) if lines else "")
 
 
@@ -410,7 +419,7 @@ class DryRunSession(Session):
         if self.mode == "home":
             command = home_command(self.options)
             self.commands.append(command)
-            print("  " + subprocess.list2cmdline(command), flush=True)
+            console.message("  " + subprocess.list2cmdline(command), flush=True)
             plan = [(HOME_TASK, 0.0)]
         else:
             plan = list(self.plan)
@@ -418,7 +427,7 @@ class DryRunSession(Session):
             for sub_plan in commands:
                 command = infer_command(self.options, sub_plan)
                 self.commands.append(command)
-                print("  " + subprocess.list2cmdline(command), flush=True)
+                console.message("  " + subprocess.list2cmdline(command), flush=True)
             if self.options.validate_only:
                 self._emit({"event": "done", "reason": "complete"})
                 return

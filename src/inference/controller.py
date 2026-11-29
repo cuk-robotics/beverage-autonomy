@@ -36,7 +36,10 @@ class BeverageController:
 
     def positions(self, observation=None):
         observation = self.robot.observe() if observation is None else observation
-        return {key: float(observation[key]) for key in self.robot.joint_names}
+        positions = {key: float(observation[key]) for key in self.robot.joint_names}
+        if not all(math.isfinite(position) for position in positions.values()):
+            raise ValueError('Robot returned a non-finite joint position')
+        return positions
 
     def validate_target(self, action):
         if set(action) != set(self.robot.joint_names) or any(not math.isfinite(float(x)) for x in action.values()):
@@ -49,16 +52,18 @@ class BeverageController:
         self.validate_target(action)
         self.robot.send(action)
 
-    def hold(self, seconds):
-        target = self.positions()
+    def hold(self, seconds, *, target=None):
+        if target is None:
+            target = self.positions()
         deadline = self.clock() + seconds
         while self.clock() < deadline:
             self.checkpoint()
             self.send(target)
             self.sleep(min(self.period, max(0, deadline - self.clock())))
 
-    def move(self, target, seconds, tolerance, timeout, interruptible=True):
+    def move(self, target, seconds, tolerance, timeout, interruptible=True, *, moving_joints=None):
         self.validate_target(target)
+        moving_joints = target if moving_joints is None else moving_joints
         start = self.positions()
         begun = self.clock()
         while True:
@@ -66,13 +71,20 @@ class BeverageController:
                 self.checkpoint()
             elapsed = self.clock() - begun
             fraction = min(elapsed / seconds, 1)
-            self.send({key: start[key] + (target[key] - start[key]) * fraction for key in start})
+            command = dict(target)
+            for key in moving_joints:
+                command[key] = start[key] + (target[key] - start[key]) * fraction
+            self.send(command)
             if fraction == 1:
                 current = self.positions()
-                if all(abs(current[key] - target[key]) <= tolerance for key in target):
+                unsettled = [key for key in moving_joints
+                             if not math.isclose(current[key], target[key], rel_tol=0.0, abs_tol=tolerance)]
+                if not unsettled:
                     return
                 if elapsed >= seconds + timeout:
-                    raise TimeoutError('Robot did not reach the requested joint target')
+                    detail = ', '.join(f'{key} target={target[key]:.2f}, measured={current[key]:.2f}'
+                                       for key in unsettled)
+                    raise TimeoutError(f'Robot did not reach the requested joint target: {detail}')
             self.sleep(self.period)
 
     def snap(self):
@@ -86,14 +98,22 @@ class BeverageController:
                     raise ValueError(f'Snap amplitude exceeds configured limits: {joint}')
         self.emit({'event': 'snap_start', 'repetitions': settings['repetitions'],
                    'angle_degrees': settings['angle_degrees'], 'joints': settings['joints']})
-        for cycle in range(settings['repetitions']):
+        for cycle in range(1, settings['repetitions'] + 1):
             for sign in (1, -1, 0):
+                offset = sign * settings['angle_degrees']
                 target = dict(anchor)
                 for joint in settings['joints']:
-                    target[joint] += sign * settings['angle_degrees']
-                self.move(target, settings['move_seconds'], settings['tolerance_degrees'], settings['settle_timeout_seconds'])
-                self.hold(settings['pause_seconds'])
-            self.emit({'event': 'snap_progress', 'cycle': cycle + 1, 'repetitions': settings['repetitions']})
+                    target[joint] += offset
+                try:
+                    self.move(target, settings['move_seconds'], settings['tolerance_degrees'],
+                              settings['settle_timeout_seconds'], moving_joints=settings['joints'])
+                    self.hold(settings['pause_seconds'], target=target)
+                except (Stopped, Preempted):
+                    raise
+                except Exception as error:
+                    raise RuntimeError(f"Wrist snap {cycle}/{settings['repetitions']}, offset {offset:+g} deg: "
+                                       f"{type(error).__name__}: {error}") from error
+            self.emit({'event': 'snap_progress', 'cycle': cycle, 'repetitions': settings['repetitions']})
         self.emit({'event': 'snap_end'})
 
     def run(self, plan, source='list'):
@@ -107,12 +127,15 @@ class BeverageController:
                 self.predictor.reset()  # Drop queued actions from the previous instruction.
                 self.emit({'event': 'task_start', 'task': task, 'index': index, 'total': total, 'source': source})
                 started = self.clock()
+                completion_remaining = None
                 while True:
                     tick_started = self.clock()
                     self.checkpoint()
                     if self.clock() - started >= timeout:
                         self.emit({'event': 'task_end', 'index': index, 'reason': 'timeout'})
                         return 'timeout'
+                    if completion_remaining == 0:
+                        break
                     observation = self.robot.observe()
                     action, progress = self.predictor.predict(observation, task)
                     self.checkpoint()
@@ -123,13 +146,17 @@ class BeverageController:
                     if not math.isfinite(progress) or not 0 <= progress <= 1:
                         raise ValueError('Model progress must be finite and within [0, 1]')
                     self.emit({'event': 'progress', 'progress': progress, 'index': index, 'task': task})
-                    if progress > self.config['progress_threshold']:
-                        # Latch once: stop policy actions, hold measured pose, then transition.
-                        self.emit({'event': 'transition_wait', 'seconds': self.config['transition_wait_seconds'], 'index': index})
-                        self.hold(self.config['transition_wait_seconds'])
-                        break
+                    if completion_remaining is None and progress > self.config['progress_threshold']:
+                        completion_remaining = self.config.get('retrieve_completion_steps', 0) if task == RETRIEVE else 0
+                        if completion_remaining == 0:
+                            break
+                        self.emit({'event': 'completion_actions', 'index': index, 'steps': completion_remaining})
                     self.send(action)
+                    if completion_remaining is not None:
+                        completion_remaining -= 1
                     self.tick(tick_started)
+                self.emit({'event': 'transition_wait', 'seconds': self.config['transition_wait_seconds'], 'index': index})
+                self.hold(self.config['transition_wait_seconds'])
                 if task == INSERT and remaining and remaining[0][0] == RETRIEVE:
                     self.snap()
                 self.emit({'event': 'task_end', 'index': index, 'reason': 'progress',

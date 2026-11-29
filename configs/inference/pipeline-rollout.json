@@ -1,0 +1,28 @@
+{
+  "model": {
+    "source": "https://huggingface.co/2chan/beverage-smolvla-progress-20261129-best",
+    "revision": "89704fd6e90949b1272625eabeaf2cb8430226e7",
+    "cache_dir": ".cache/huggingface/hub",
+    "local_files_only": false
+  },
+  "hardware_config": "configs/local/hardware-rollout.json",
+  "device": "cuda",
+  "fps": 30,
+  "progress_threshold": 0.95,
+  "transition_wait_seconds": 2.0,
+  "task_timeout_seconds": 100.0,
+  "return_to_initial_position": false,
+  "snap": {
+    "joints": [
+      "right_wrist_roll.pos"
+    ],
+    "angle_degrees": 10.0,
+    "repetitions": 5,
+    "move_seconds": 0.3,
+    "pause_seconds": 0.1,
+    "tolerance_degrees": 2.0,
+    "settle_timeout_seconds": 3.0
+  },
+  "progress_interval_steps": 10,
+  "retrieve_completion_steps": 30
+}

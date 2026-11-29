@@ -8,7 +8,6 @@ phone은 폰 페이지 서버, run은 PC 명령줄에서 task 하나를 바로 �
 이전 run_robot.py 연동은 --backend external로 선택한다.
 """
 import argparse
-import json
 import locale
 import math
 import os
@@ -16,6 +15,8 @@ import re
 import sys
 import time
 from pathlib import Path
+
+from src.common.console import console
 
 from .inference import STOP_GRACE_S, launch
 from .tasks import check_manual_duration, plan, resolve_task
@@ -158,8 +159,7 @@ def run_manual(options):
     """run 모드. task 하나를 infer로 바로 보낸다. 이벤트는 그대로 콘솔에 찍는다."""
     steps = plan([options.task], options.duration_s)
     print(f"[manual] ({steps[0][1]:g}s): {options.task}", flush=True)
-    session = launch(options, steps, "manual",
-                     lambda event: print("BEVERAGE " + json.dumps(event, ensure_ascii=False), flush=True))
+    session = launch(options, steps, "manual", console.event)
     try:
         while session.result is None:  # 타임아웃 없는 Thread.join()은 윈도우에서 파이썬 3.13까지 Ctrl+C를 못 받는다
             time.sleep(0.2)

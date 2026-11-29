@@ -45,7 +45,11 @@ def build_parser():
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+    log_options = {'level': logging.INFO, 'format': '%(asctime)s %(levelname)s %(message)s'}
+    if argv and argv[0] in ('rollout', 'voice'):
+        from src.common.console import StatusLogHandler
+        log_options['handlers'] = [StatusLogHandler()]
+    logging.basicConfig(**log_options)
     try:
         if argv and argv[0] == 'prepare-model':
             from src.inference.runtime import prepare

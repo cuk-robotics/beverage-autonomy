@@ -13,11 +13,16 @@ class LeRobotArm:
         self.joint_limits = hardware.get('joint_limits', {})
         self.hardware = hardware
         cameras = {name: OpenCVCameraConfig(**settings) for name, settings in hardware['cameras'].items()}
-        arm = dict(use_degrees=True, max_relative_target=hardware['max_relative_target'])
+        limits = hardware['max_relative_target']
+        if not isinstance(limits, dict):
+            limits = dict.fromkeys(('left', 'right'), limits)
         self.robot = BiSOFollower(BiSOFollowerConfig(
             id=hardware['id'], calibration_dir=project_path(hardware['calibration_dir']),
-            left_arm_config=SOFollowerConfig(port=hardware['left_port'], **arm),
-            right_arm_config=SOFollowerConfig(port=hardware['right_port'], **arm), cameras=cameras))
+            left_arm_config=SOFollowerConfig(
+                port=hardware['left_port'], use_degrees=True, max_relative_target=limits['left']),
+            right_arm_config=SOFollowerConfig(
+                port=hardware['right_port'], use_degrees=True, max_relative_target=limits['right']),
+            cameras=cameras))
         if set(self.robot.action_features) != set(self.joint_names):
             raise ValueError('Configured joint names do not match the robot')
 
@@ -70,6 +75,9 @@ class PolicyPredictor:
 
         self.torch, self.joint_names = torch, hardware['joint_names']
         self.device = config['device']
+        self.progress_interval_steps = config.get('progress_interval_steps', 1)
+        self.steps_until_progress = 0
+        self.progress = None
         path = resolve_policy_assets(config['model'])
         policy_config = PreTrainedConfig.from_pretrained(path)
         if policy_config.type != 'smolvla_progress':
@@ -93,21 +101,30 @@ class PolicyPredictor:
         self.policy.reset()
         self.pre.reset()
         self.post.reset()
+        self.steps_until_progress = 0
+        self.progress = None
 
     def predict(self, observation, task):
         import numpy as np
         from lerobot.policies.utils import prepare_observation_for_inference
 
-        frame = {'observation.state': np.array([observation[key] for key in self.joint_names], dtype=np.float32)}
-        frame.update({key: observation[key.removeprefix('observation.images.')] for key in self.image_keys})
+        update_progress = self.steps_until_progress == 0 or not self.policy.has_queued_actions
         with self.torch.inference_mode():
-            batch = prepare_observation_for_inference(frame, self.torch.device(self.device), task=task,
-                                                      robot_type='bi_so_follower')
-            action = self.post(self.policy.select_action(self.pre(batch))).reshape(-1).cpu().tolist()
-            progress = self.policy.last_progress.item()
+            batch = None
+            if update_progress:
+                frame = {'observation.state': np.array([observation[key] for key in self.joint_names], dtype=np.float32)}
+                frame.update({key: observation[key.removeprefix('observation.images.')] for key in self.image_keys})
+                batch = self.pre(prepare_observation_for_inference(
+                    frame, self.torch.device(self.device), task=task, robot_type='bi_so_follower'))
+            normalized = self.policy.select_action(batch, update_progress=update_progress)
+            action = self.post(normalized).reshape(-1).cpu().tolist()
+            if update_progress:
+                self.progress = self.policy.last_progress.item()
+                self.steps_until_progress = self.progress_interval_steps
+            self.steps_until_progress -= 1
         if len(action) != len(self.joint_names):
             raise ValueError('Unexpected action dimension')
-        return dict(zip(self.joint_names, action, strict=True)), progress
+        return dict(zip(self.joint_names, action, strict=True)), self.progress
 
 
 def validate_assets(config, hardware):
