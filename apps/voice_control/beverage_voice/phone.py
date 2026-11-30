@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from src.common.console import console
+from src.inference.metrics import InferenceStats
 
 from .inference import HOME_TASK, STOP_GRACE_S, launch, validate
 from .stt import TranscribeError, load_local, transcribe
@@ -77,11 +78,13 @@ class Server(ThreadingHTTPServer):
         self.started_at = None
         self.home_from = None  # home을 누를 때의 phase. 주문을 받던 중이었으면 끝난 뒤 다시 받는다
         self.pending_home = False
+        self.inference_stats = InferenceStats()
         self.events = collections.deque(maxlen=60)  # 팀 화면 최근 기록. 요청과 로봇 이벤트를 같이 쌓는다
         # /status가 그대로 내보내는 값. phase: idle(주문 받음) loading(로봇 준비 중) running stopping hold(정리 중)
         self.state = {"phase": "idle", "job": 0, "drink": None, "source": None, "heard": None, "plan": [],
                       "step": 0, "steps": 0, "task": None, "ready": False, "last": None,
-                      "progress": None, "activity": None, "snap_cycle": 0, "snap_repetitions": 0}
+                      "progress": None, "activity": None, "snap_cycle": 0, "snap_repetitions": 0,
+                      "inference_stats": None, "dry_run": bool(getattr(options, 'dry_run', False))}
 
     # -- 권한과 기록 -------------------------------------------------------
 
@@ -172,7 +175,8 @@ class Server(ThreadingHTTPServer):
         """lock을 쥔 채 부른다."""
         self.state.update(phase="loading", job=self.state["job"] + 1, drink=drink, source=source, heard=heard,
                           plan=[task for task, _ in steps], step=0, steps=len(steps), task=None, ready=False, last=None,
-                          progress=None, activity=None, snap_cycle=0, snap_repetitions=0)
+                          progress=None, activity=None, snap_cycle=0, snap_repetitions=0, inference_stats=None)
+        self.inference_stats = InferenceStats()
         self.started_at = time.time()
         self.note("start", drink=drink, source=source, tasks=len(steps))
         self.session = launch(self.options, steps, source, self._on_event, mode)
@@ -206,7 +210,7 @@ class Server(ThreadingHTTPServer):
         self.note("robot", **{k: v for k, v in event.items() if k != "message"})
         with self.lock:
             state = self.state
-            if kind in ('snap_start', 'snap_progress', 'snap_end', 'completion_actions'):
+            if kind in ('snap_start', 'snap_progress', 'snap_end', 'completion_pending'):
                 self.log({**event, 'job': state['job'], 'drink': state['drink'],
                           'source': state['source'], 'task': state['task']})
             if kind == "ready":
@@ -219,10 +223,12 @@ class Server(ThreadingHTTPServer):
                     state.update(drink=None, heard=None, plan=[event.get("task")])
                 state.update(step=event.get("index", 0), steps=event.get("total", state["steps"]),
                              task=event.get("task"), source=source, progress=None, activity='policy')
+            elif kind == 'inference_stats':
+                state['inference_stats'] = self.inference_stats.add(event)
             elif kind == 'progress':
                 state['progress'] = event['progress']
-            elif kind == 'transition_wait':
-                state.update(activity='transition_wait', transition_wait_seconds=event['seconds'])
+            elif kind == 'completion_pending':
+                state.update(activity='completion_pending', completion_grace_seconds=event['seconds'])
             elif kind == 'snap_start':
                 state.update(activity='snap', snap_cycle=0, snap_repetitions=event['repetitions'])
             elif kind == 'snap_progress':

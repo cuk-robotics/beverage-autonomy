@@ -65,8 +65,8 @@
 
 - `ready`, `task_start`, `task_end`: 준비·작업 시작·종료.
 - `progress`: `progress` 값은 0~1이며 UI에서 퍼센트로 표시.
-- `completion_actions`: 진행률 기준 확인 뒤 회수 정책이 보낼 추가 행동 수.
-- `transition_wait`: 자세를 유지할 `seconds`.
+- `inference_stats`: 청크별 추론 시간·추론 중 전송한 정책 액션 수·겹치는 스텝 수·병합 전 예측 차이. 팀 상태 영역에 이번 실행의 누적 평균을 표시합니다. 회전 관절 차이는 도 단위, 그리퍼는 별도 목표값 단위이며 로봇 실측 오차가 아닙니다.
+- `completion_pending`: 최초 진행률 기준 초과. 청크를 실행하며 재확인하고 `seconds` 이내에 전환합니다.
 - `snap_start`, `snap_progress`, `snap_end`: 설정 진폭·총 횟수·현재 반복·종료.
 - `done`: `reason`은 `complete`, `timeout`, `stop`, `error`. UI는 자식 종료와 장치 해제 이후 결과를 반영.
 

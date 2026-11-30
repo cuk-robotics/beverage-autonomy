@@ -257,12 +257,12 @@ function render(state) {
   if (!state) return say("로봇과 연결이 끊겼어요", "담당자에게 알려 주세요.", ["연결 끊김", "red"]);
   if (phase === "loading") {
     if (state.source !== "list") return say("담당자가 로봇을 조작하고 있어요", "잠시만 기다려 주세요.", ["점검 중", "orange"]);
-    return say(`${name} 만들 준비를 하고 있어요`, state.ready ? "곧 시작해요." : "로봇이 정책을 불러오고 있어요. 조금만 기다려 주세요.", ["준비 중", "blue"]);
+    return say(`${name} 만들 준비를 하고 있어요`, state.ready ? "곧 시작해요." : "제조 준비 중이에요. 조금만 기다려 주세요.", ["준비 중", "blue"]);
   }
   if (phase === "running") {
     if (state.source !== "list") return say("담당자가 로봇을 조작하고 있어요", stepLabel(state.task), ["점검 중", "orange"]);
-    if (state.activity === "snap") return say("머들러로 음료를 섞고 있어요", `손목 스냅 ${state.snap_cycle} / ${state.snap_repetitions}회`, ["섞는 중", "blue"]);
-    if (state.activity === "transition_wait") return say("작업 완료를 확인했어요", `${state.transition_wait_seconds}초 대기 후 다음 동작을 시작해요.`, ["전환 대기", "blue"]);
+    if (state.activity === "snap") return say("머들러로 음료를 젓고 있어요", `젓기 ${state.snap_cycle} / ${state.snap_repetitions}회`, ["젓는 중", "blue"]);
+    if (state.activity === "completion_pending") return say("작업 마무리를 확인하고 있어요", "현재 동작을 마무리하고 다음 단계를 준비해요.", ["마무리 확인", "blue"]);
     const label = stepLabel(state.task);
     const text = label === "가루 붓기" ? `${name} 가루를 붓고 있어요` : label === "물 붓기" ? "물을 붓고 있어요" : label === "머들러 넣기" ? "머들러를 컵에 넣고 있어요" : "머들러를 꺼내 제자리에 두고 있어요";
     return say(text, `${state.step}단계 / ${state.steps}단계${Number.isFinite(state.progress) ? ` · 진행률 ${(state.progress * 100).toFixed(1)}%` : ""}`, ["만드는 중", "blue"]);

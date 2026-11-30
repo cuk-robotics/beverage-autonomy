@@ -7,18 +7,28 @@
   },
   "hardware_config": "configs/local/hardware.json",
   "device": "cuda",
-  "fps": 10,
-  "progress_threshold": 0.95,
-  "transition_wait_seconds": 2.0,
-  "task_timeout_seconds": 150.0,
-  "return_to_initial_position": false,
+  "fps": 30,
+  "inference": {
+    "actions_per_chunk": 50,
+    "chunk_size_threshold": 0.5,
+    "aggregate_fn_name": "weighted_average",
+    "new_action_weight": 0.7
+  },
+  "completion": {
+    "progress_threshold": 0.95,
+    "grace_seconds": 5.0,
+    "task_timeout_seconds": 100.0
+  },
   "snap": {
-    "joints": ["right_wrist_roll.pos"],
+    "joints": [
+      "right_wrist_roll.pos"
+    ],
     "angle_degrees": 10.0,
     "repetitions": 5,
     "move_seconds": 0.3,
     "pause_seconds": 0.1,
     "tolerance_degrees": 2.0,
     "settle_timeout_seconds": 3.0
-  }
+  },
+  "return_to_initial_position": false
 }

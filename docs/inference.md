@@ -9,7 +9,7 @@
                    ↙             ↘
          역정규화한 액션 → 로봇   진행률 → 웹 UI
                                   ↓ 95% 초과
-                             현재 자세 유지 2초
+                    해당 청크 실행 후 다음 청크에서 재확인
                                   ↓
               일반 작업: 다음 문장 / 머들러 넣기: 손목 스냅
                                   ↓
@@ -22,6 +22,28 @@
 
 [configs/inference/pipeline.json](../configs/inference/pipeline.json)을 수정합니다. 상대경로는 프로젝트 루트 기준입니다.
 
+`inference`에는 비동기 청크·병합 설정, `completion`에는 작업 완료 판정·시간 제한, `snap`에는 젓기 설정을 모았습니다. 장치·목표 제어 주기는 최상위 `device`, `fps`에서 설정합니다. 값을 변경한 뒤 프로그램을 다시 시작하면 적용됩니다.
+
+```json
+{
+  "inference": {
+    "actions_per_chunk": 50,
+    "chunk_size_threshold": 0.5,
+    "aggregate_fn_name": "weighted_average",
+    "new_action_weight": 0.7
+  },
+  "completion": {
+    "progress_threshold": 0.95,
+    "grace_seconds": 5.0,
+    "task_timeout_seconds": 100.0
+  }
+}
+```
+
+위 예시는 전체 설정 중 두 섹션만 발췌한 것입니다. `actions_per_chunk`는 양의 정수이며 현재 모델에서는 최대 50입니다. `chunk_size_threshold`와 `new_action_weight`는 0~1, `progress_threshold`는 0 이상 1 미만, 두 시간 제한은 0보다 큰 초 단위 값입니다. 값의 타입과 범위는 시작 시 검사합니다.
+
+`new_action_weight`는 `weighted_average`에만 적용됩니다. 예를 들어 0.8이면 기존 20%·새 액션 80%입니다. `latest_only`는 새 액션만, `average`는 50:50, `conservative`는 기존 70%·새 액션 30%로 고정됩니다. 진행률은 항상 청크와 함께 예측하며 별도의 진행률 예측 주기는 없습니다. 큐가 비면 목표 자세를 유지하고, 지난 액션 폐기와 95% 초과 청크의 재확인 규칙은 계속 적용합니다.
+
 | 항목 | 기본값 | 의미 |
 | --- | --- | --- |
 | `model.source` | `https://huggingface.co/2chan/beverage-smolvla-progress-20261129-best` | 결합 정책 URL 또는 로컬 모델 폴더 |
@@ -29,12 +51,14 @@
 | `model.cache_dir` | `.cache/huggingface/hub` | 로컬 다운로드 캐시 |
 | `model.local_files_only` | `false` | `true`이면 미리 받은 캐시만 사용 |
 | `hardware_config` | `configs/local/hardware.json` | 실제 장치 설정 |
-| `device`, `fps` | `cuda`, `10` | 모델 장치와 목표 제어 주기 |
-| `progress_threshold` | `0.95` | 진행률이 이 값을 **초과**할 때 완료 처리 |
-| `progress_interval_steps` | `1` | 진행률을 다시 계산할 제어 틱 간격. 행동 대기열을 새로 채울 때도 계산 |
-| `retrieve_completion_steps` | `0` | 머들러 회수에서 진행률 기준을 처음 넘은 뒤 추가로 보낼 정책 행동 수 |
-| `transition_wait_seconds` | `2.0` | 완료 감지 뒤 현재 자세를 유지하는 시간 |
-| `task_timeout_seconds` | `150.0` | 작업별 모델 추론 제한 시간. 초과하면 전체 작업을 중단 |
+| `device`, `fps` | `cuda`, `30` | 모델 장치와 목표 제어 주기 |
+| `completion.progress_threshold` | `0.95` | 진행률이 이 값을 **초과**할 때 완료 처리 |
+| `completion.grace_seconds` | `5.0` | 최초 기준 초과 후 전환까지 최대 시간 |
+| `inference.actions_per_chunk` | `50` | 모델의 `n_action_steps` 이하인 사용할 액션 수 |
+| `inference.chunk_size_threshold` | `0.5` | 남은 큐 길이 / 결과 청크 길이가 이 값 이하이면 다음 추론 시작 |
+| `inference.aggregate_fn_name` | `weighted_average` | 기존 30%·새 액션 70%. `latest_only`, `average`, `conservative`도 지원 |
+| `inference.new_action_weight` | `0.7` | `weighted_average`에서 새 액션 비중, 0~1. 기존 비중은 `1 - 값` |
+| `completion.task_timeout_seconds` | `100.0` | 작업별 모델 추론 제한 시간. 초과하면 전체 작업을 중단 |
 | `snap.joints` | `["right_wrist_roll.pos"]` | 오른팔 손목 회전 관절 |
 | `snap.angle_degrees` | `10.0` | 스냅 시작 시 실제 각도를 기준으로 한 ±각도 |
 | `snap.repetitions` | `5` | 기준각 → +각도 → −각도 → 기준각 왕복 횟수 |
@@ -44,15 +68,29 @@
 | `snap.settle_timeout_seconds` | `3.0` | 보간 뒤 목표에 도달하기까지 추가 제한 시간 |
 | `return_to_initial_position` | `false` | 정상 완료 후 실행 시작 자세로 복귀 여부 |
 
-진행률 기준은 한 번 넘으면 확정합니다. 2초 동안 계속 기준을 넘어야 한다는 조건은 없습니다. 대기 중에는 모델 액션을 보내지 않고 실제 측정한 현재 자세를 유지합니다. 마지막 꺼내기 작업에도 같은 완료 기준과 대기를 적용한 뒤 완료를 표시합니다. `retrieve_completion_steps`를 지정하면 회수 단계에서 기준을 넘은 뒤 그 횟수만큼 정책 행동을 더 보내고 자세를 유지합니다. 추가 행동에도 동일한 작업 상한과 중지 요청을 적용합니다.
+모든 작업에서 액션 청크 생성과 진행률 예측을 같은 forward pass로 수행합니다. 처음 95%를 초과한 시점의 청크는 실행합니다. 청크를 소진한 뒤 새 청크와 함께 예측한 진행률도 95%를 초과하면 새 청크는 전송하지 않고 작업을 종료합니다. 미달이면 새 청크를 실행하며 이 과정을 반복합니다. 최초 초과 시각은 이후 미달이어도 초기화하지 않습니다. 최초 초과 후 `completion.grace_seconds`가 지나면 청크 도중이라도 전환합니다. 기존 2초 자세 유지와 꺼내기 전용 추가 행동 수 설정은 제거했습니다.
 
-진행률 계산 사이의 틱에는 대기열의 행동을 순서대로 실행하고 마지막으로 계산한 진행률을 표시합니다. 간격을 늘리면 다음 계산 시점까지 완료 확인이 지연될 수 있습니다.
+현재 모델은 50스텝(목표 30Hz 기준 약 1.67초 분량)을 예측합니다. 기본값은 LeRobot v0.6.1 비동기 예시의 50스텝·임계 비율 0.5·`weighted_average`입니다. 큐에 25스텝이 남으면 다음 청크와 진행률을 함께 계산하므로 약 0.83초의 계산 여유가 생깁니다. 병합하면서 다시 계획하므로 청크를 매번 50스텝 전부 실행하는 것은 아닙니다. 작업자는 복사한 관측만 사용하며 로봇에 직접 접근하지 않습니다. 모델과 전후처리는 작업자 하나에서만 접근합니다.
+
+관측을 제출할 때 다음 실행 스텝을 기록합니다. 새 청크가 도착하면 이미 실행한 스텝은 버리고, 남아 있는 같은 스텝끼리 기존 30%·새 값 70%로 병합한 뒤 더 먼 미래 구간을 추가합니다. 전체 실행 구간이 이미 지난 결과는 진행률도 무시합니다. 이 처리는 LeRobot v0.6.1의 [큐 병합 구현](https://github.com/huggingface/lerobot/blob/v0.6.1/src/lerobot/async_inference/robot_client.py)과 [기본 병합 함수](https://github.com/huggingface/lerobot/blob/v0.6.1/src/lerobot/async_inference/configs.py)를 따릅니다.
+
+95% 최초 초과 전에는 도착한 결과를 즉시 병합합니다. 최초 초과 후에는 별도의 완료 규칙을 적용하여, 해당 청크의 남은 실행 구간을 끝내기 전에는 새 결과를 적용하지 않습니다. 재확인 결과가 95%를 초과하면 그 청크는 로봇에 전송하지 않고 전환합니다. 미달이면 시간상 유효한 구간을 적용·실행하고 그 구간을 끝낸 뒤 다시 확인합니다. 최초 초과 시각은 백그라운드 예측 완료 시각이며 미달이어도 초기화하지 않습니다. 최초 초과 후 5초 전환은 청크 완료보다 우선합니다. 최초 추론 또는 큐 소진 뒤 결과가 없으면 큐가 빈 시점의 실제 측정 자세를 유지하면서 중지·5초 제한·작업 상한을 계속 확인합니다. 큐가 비어 자세를 유지하는 동안에는 실행 액션 스텝 번호를 증가시키지 않습니다.
+
+작업 전환·수동 전환 시 이전 액션과 미리 계산한 결과를 버립니다. 진행 중인 GPU 연산은 강제 취소하지 않고 그 결과를 무시하며, 다음 작업의 모델·전후처리 초기화는 같은 작업자에서 순서대로 실행합니다. 종료 시 장치를 먼저 해제한 뒤 작업자를 정리합니다. 실행 스텝 정렬과 가중 병합을 적용하며 RTC의 생성 과정 유도는 적용하지 않습니다. 실제 로봇에서 청크 연결 동작을 검증해야 합니다.
 
 스냅은 작업 목록에서 머들러 넣기 바로 다음이 꺼내기일 때 그 사이에 삽입합니다. 기준각은 스냅 시작 때 한 번 측정하며 누적 가산하지 않습니다. 다른 관절은 그 시점의 자세를 유지합니다. 각 목표의 도착 여부는 움직이도록 지정한 손목 관절의 실측값으로 판단합니다. 손목이 시간 안에 도착하지 않으면 회수로 넘어가기 전에 중단하고 반복 번호·목표값·실측값을 기록합니다. 꺼내기 작업을 시작할 때 모델의 액션 큐와 전후처리 상태를 초기화합니다.
 
 중지·수동 작업 전환은 추론, 대기, 스냅 중에도 처리합니다. 시간 초과·잘못된 진행률·목표 도달 실패는 완료로 표시하지 않습니다. 소프트웨어 중지는 비상정지가 아닙니다. 중지 시 새 액션을 중단하고 장치를 해제하며, 기본 설정에서는 자동 복귀를 수행하지 않습니다.
 
 ## 실제 장치 준비
+
+### 팀 화면의 비동기 추론 통계
+
+`/team` 상태 카드에서 평균 추론 시간(ms), 추론 중 평균 실행 스텝, 평균 겹침 구간(스텝·목표 FPS 기준 초), 겹침 평균 차이를 확인합니다. 새 실행을 시작하면 초기화하고, 작업 전환 중에는 누적하며, 완료 후에도 마지막 결과를 유지합니다.
+
+추론 시간은 작업자의 모델 전후처리와 GPU 계산을 포함하며 모델 최초 로드·작업자 대기·95% 재확인 대기는 제외합니다. 실행 스텝은 그 계산 중 로봇으로 전송에 성공한 정책 액션 수이며 자세 유지 명령은 제외합니다. 실제 관절 이동량을 측정한 값은 아닙니다. 실행 스텝과 겹침 구간 평균에서는 각 작업의 첫 청크를 제외합니다.
+
+겹침 차이는 같은 실행 스텝의 기존 큐 목표값과 새 청크 목표값을 병합하기 전 비교한 절댓값 평균(MAE)입니다. 회전 관절은 모든 겹침 스텝·관절 쌍을 가중 없이 집계한 도 단위 평균이며, 단위가 다른 그리퍼는 별도로 표시합니다. 겹침이 없으면 차이는 0 대신 `—`로 표시합니다. 통계는 결과를 반영하거나 완료 재확인에 사용한 시점에 갱신하며, 이전 작업의 폐기된 비동기 결과는 포함하지 않습니다. dry-run에서는 같은 집계 경로를 사용하지만 추론 값은 시뮬레이션 결과입니다.
 
 `configs/inference/hardware.example.json`을 `configs/local/hardware.json`으로 복사한 뒤 실제 포트·카메라·로봇 ID·보정 위치를 설정합니다. 예시 포트와 카메라 번호는 실제 장치 정보가 아닙니다. 기존 로컬 파일은 보존합니다.
 
@@ -88,30 +126,30 @@ python main.py voice phone --pipeline-config configs/inference/pipeline.json
 
 ## 검증용 롤아웃 재현
 
-공유 설정 [pipeline-rollout.json](../configs/inference/pipeline-rollout.json)은 모델 리비전을 고정하고 CUDA, 목표 30Hz, 진행률 계산 10틱, 95% 초과 후 2초 대기, 작업당 100초를 적용합니다. 머들러 회수는 완료 기준 이후 정책 행동 30회를 이어갑니다. 실물에서 검증한 범위는 머들러 삽입·젓기·회수입니다.
+통합 설정 [pipeline.json](../configs/inference/pipeline.json)은 모델 리비전을 고정하고 CUDA, 목표 30Hz, 청크별 진행률 예측, 최초 95% 초과 후 최대 5초 전환, 작업당 100초를 적용합니다. 아래 장치 설정은 기존 머들러 실물 시험에 사용한 예시이며, 변경된 완료 판정은 실제 로봇에서 재검증해야 합니다.
 
 Windows에서 확인한 구성은 Python 3.12.14, LeRobot 0.6.1, PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128, Transformers 5.5.4, faster-whisper 1.2.1입니다. [설치 절차](../README.md#설치)를 따라 CUDA를 사용할 수 있는 환경에 프로젝트와 음성 옵션을 설치합니다.
 
-[장치 설정 예시](../configs/inference/hardware-rollout.example.json)를 `configs/local/hardware-rollout.json`으로 복사합니다. 예시의 ID·포트·카메라 번호는 실제 장치에 맞추고, 해당 팔로워의 기존 보정 파일을 `configs/local/calibration/`에 둡니다. 팔·관절별 목표 차이 제한은 검증 장치에서 사용한 값입니다. 장치나 설치 조건이 달라지면 해당 장치의 값을 확인합니다.
+[장치 설정 예시](../configs/inference/hardware.example.json)를 `configs/local/hardware.json`으로 복사합니다. 예시의 ID·포트·카메라 번호는 실제 장치에 맞추고, 해당 팔로워의 기존 보정 파일을 `configs/local/calibration/`에 둡니다. 팔·관절별 목표 차이 제한은 검증 장치에서 사용한 값입니다. 장치나 설치 조건이 달라지면 해당 장치의 값을 확인합니다.
 
 첫 모델 준비는 Hugging Face에 접속할 수 있는 터미널에서 실행합니다. 모델은 해당 저장소의 `.cache/huggingface/hub/`에 저장됩니다.
 
 ```powershell
-python main.py prepare-model --config configs/inference/pipeline-rollout.json
-python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --validate-only
+python main.py prepare-model --config configs/inference/pipeline.json
+python main.py voice phone --pipeline-config configs/inference/pipeline.json --validate-only
 ```
 
 머들러만 실물에서 확인하려면 주문 서버를 종료하고 빈 컵과 홀더의 머들러를 준비합니다. 아래 PowerShell 명령은 삽입·젓기 5회·회수를 실행합니다.
 
 ```powershell
-$runMuddler = "import json,runpy,sys; from beverage_voice.tasks import MUDDLER_TASKS as t; sys.argv=['main.py','rollout','--config','configs/inference/pipeline-rollout.json','--tasks',json.dumps([t['insert'],t['retrieve']])]+sys.argv[1:]; runpy.run_path('main.py',run_name='__main__')"
+$runMuddler = "import json,runpy,sys; from beverage_voice.tasks import MUDDLER_TASKS as t; sys.argv=['main.py','rollout','--config','configs/inference/pipeline.json','--tasks',json.dumps([t['insert'],t['retrieve']])]+sys.argv[1:]; runpy.run_path('main.py',run_name='__main__')"
 python -c $runMuddler
 ```
 
 폰 주문은 아래 명령으로 시작합니다. HTTPS 접속은 [음성 주문 안내](voice.md)를 참고합니다.
 
 ```powershell
-python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --tunnel --stt-model small --stt-device cpu
+python main.py voice phone --pipeline-config configs/inference/pipeline.json --tunnel --stt-model small --stt-device cpu
 ```
 
 ### 다른 Windows PC에서 실행 준비
@@ -130,10 +168,10 @@ ZIP에는 로컬 장치 설정, 양팔 보정 파일, 검사용 SHA-256이 들�
 
 #### 새 PC에서 Python 환경 준비
 
-Windows x64에 NVIDIA GPU 드라이버와 Python 3.12를 준비합니다. PowerShell에서 아래 명령으로 PR 브랜치를 받습니다.
+Windows x64에 NVIDIA GPU 드라이버와 Python 3.12를 준비합니다. PowerShell에서 아래 명령으로 `test` 브랜치를 받습니다.
 
 ```powershell
-git clone --branch codex/rollout-stabilization https://github.com/cuk-robotics/beverage-autonomy.git
+git clone --branch test https://github.com/cuk-robotics/beverage-autonomy.git
 Set-Location beverage-autonomy
 ```
 
@@ -191,8 +229,8 @@ for index in range(10):
 
 ```powershell
 & $python main.py rollout-device import --bundle .cache/rollout-device.zip --left-port COM3 --right-port COM4 --left-wrist 0 --right-wrist 1 --top 2
-& $python main.py prepare-model --config configs/inference/pipeline-rollout.json
-& $python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --validate-only
+& $python main.py prepare-model --config configs/inference/pipeline.json
+& $python main.py voice phone --pipeline-config configs/inference/pipeline.json --validate-only
 ```
 
 가져오기는 보정·설정의 체크섬을 확인하고, 기존 로컬 파일과 내용이 다르면 중단합니다. 처음 모델을 내려받고 음성 모델을 시작할 때는 Hugging Face에 접속할 수 있어야 합니다. 장치 없이 주문 흐름을 먼저 확인할 수 있습니다.
@@ -204,7 +242,7 @@ for index in range(10):
 폰 접속을 준비하려면 [음성 주문 안내](voice.md)에 따라 `cloudflared`를 설치합니다. 시뮬레이션 서버를 종료한 뒤 아래 명령으로 실제 장치에 연결할 주문 서버를 시작합니다.
 
 ```powershell
-& $python main.py voice phone --pipeline-config configs/inference/pipeline-rollout.json --tunnel --stt-model small --stt-device cpu
+& $python main.py voice phone --pipeline-config configs/inference/pipeline.json --tunnel --stt-model small --stt-device cpu
 ```
 
 ## 구성과 이벤트
@@ -216,4 +254,4 @@ for index in range(10):
 - `src/inference/runtime.py`: 작업 목록과 표준 입력 명령을 받는 자식 프로세스.
 - `src/inference/simulation.py`: 로봇/모델 없는 시뮬레이션.
 
-자식은 `BEVERAGE {JSON}` 형태로 `ready`, `task_start`, `progress`, `transition_wait`, `snap_start`, `snap_progress`, `snap_end`, `task_end`, `done`을 전달합니다. `progress`는 0~1입니다. UI는 진행률을 퍼센트로 표시하고 스냅 중에는 현재 반복 횟수를 표시합니다. 작업이 모두 끝나고 장치 해제까지 완료된 뒤에만 `done.reason=complete`로 음료 제조 완료를 표시합니다.
+자식은 `BEVERAGE {JSON}` 형태로 `ready`, `task_start`, `progress`, `completion_pending`, `snap_start`, `snap_progress`, `snap_end`, `task_end`, `done`을 전달합니다. `progress`는 0~1입니다. UI는 진행률을 퍼센트로 표시하고 스냅 중에는 현재 반복 횟수를 표시합니다. 작업이 모두 끝나고 장치 해제까지 완료된 뒤에만 `done.reason=complete`로 음료 제조 완료를 표시합니다.

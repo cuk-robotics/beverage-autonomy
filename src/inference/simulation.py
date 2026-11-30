@@ -1,4 +1,5 @@
 """Explicit simulation backend: never imports motor, camera or model libraries."""
+from src.inference.async_predictor import AsyncChunkPredictor
 
 
 class SimulatedRobot:
@@ -21,14 +22,17 @@ class SimulatedRobot:
         return dict(action)
 
 
-class SimulatedPredictor:
-    def __init__(self, robot):
+class SimulatedPredictor(AsyncChunkPredictor):
+    def __init__(self, robot, config):
         self.robot = robot
-        self.reset()
+        self.actions_per_chunk = config['inference']['actions_per_chunk']
+        super().__init__(self._infer, self._reset_simulation, config['inference']['chunk_size_threshold'],
+                         config['inference']['aggregate_fn_name'],
+                         new_action_weight=config['inference']['new_action_weight'])
 
-    def reset(self):
-        self.progress = 0.0
+    def _reset_simulation(self):
+        self._sim_progress = 0.0
 
-    def predict(self, observation, task):
-        self.progress = min(1.0, self.progress + 0.2)
-        return dict(observation), self.progress
+    def _infer(self, observation, task):
+        self._sim_progress = min(1.0, self._sim_progress + 0.2)
+        return [dict(observation) for _ in range(self.actions_per_chunk)], self._sim_progress
