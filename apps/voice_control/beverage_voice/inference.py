@@ -274,9 +274,9 @@ class Session:
             config = json.loads(Path(self.options.pipeline_config).read_text(encoding='utf-8'))
             snap = config['snap']
             task_budget = (sum(seconds for _, seconds in plan) if self.options.duration_s is not None or len(plan) == 1
-                           else len(plan) * config['task_timeout_seconds'])
+                           else len(plan) * config['completion']['task_timeout_seconds'])
             snap_budget = snap['repetitions'] * 3 * (snap['move_seconds'] + snap['pause_seconds'] + snap['settle_timeout_seconds'])
-            budget = LOAD_ALLOWANCE_S + task_budget + len(plan) * config['transition_wait_seconds'] + snap_budget + MAX_MANUAL_DURATION_S + STOP_GRACE_S
+            budget = LOAD_ALLOWANCE_S + task_budget + len(plan) * config['completion']['grace_seconds'] + snap_budget + MAX_MANUAL_DURATION_S + STOP_GRACE_S
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0  # CTRL_BREAK을 이 자식에게만
         child_env = {**os.environ, **CHILD_ENV}
         if getattr(self.options, 'backend', 'external') == 'pipeline':

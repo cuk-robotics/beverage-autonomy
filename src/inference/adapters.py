@@ -1,5 +1,6 @@
 """Installed LeRobot owns camera I/O, motor limits and policy preprocessing."""
 from src.common.io import project_path, read_json
+from src.inference.async_predictor import AsyncChunkPredictor
 from src.common.model_source import resolve_policy_assets
 
 
@@ -65,7 +66,7 @@ class LeRobotArm:
         return self.robot.send_action(action)
 
 
-class PolicyPredictor:
+class PolicyPredictor(AsyncChunkPredictor):
     def __init__(self, config, hardware):
         import torch
         from lerobot.configs import PreTrainedConfig
@@ -75,9 +76,6 @@ class PolicyPredictor:
 
         self.torch, self.joint_names = torch, hardware['joint_names']
         self.device = config['device']
-        self.progress_interval_steps = config.get('progress_interval_steps', 1)
-        self.steps_until_progress = 0
-        self.progress = None
         path = resolve_policy_assets(config['model'])
         policy_config = PreTrainedConfig.from_pretrained(path)
         if policy_config.type != 'smolvla_progress':
@@ -97,34 +95,39 @@ class PolicyPredictor:
         if {key.removeprefix('observation.images.') for key in self.image_keys} != set(hardware['cameras']):
             raise ValueError('Configured cameras do not match the model')
 
-    def reset(self):
+        self.actions_per_chunk = config['inference']['actions_per_chunk']
+        if self.actions_per_chunk > policy_config.n_action_steps:
+            raise ValueError('actions_per_chunk must not exceed model n_action_steps')
+        super().__init__(self._infer, self._reset_policy, config['inference']['chunk_size_threshold'],
+                         config['inference']['aggregate_fn_name'],
+                         new_action_weight=config['inference']['new_action_weight'])
+
+    def _reset_policy(self):
         self.policy.reset()
         self.pre.reset()
         self.post.reset()
-        self.steps_until_progress = 0
-        self.progress = None
 
-    def predict(self, observation, task):
+    def _infer(self, observation, task):
+        import math
         import numpy as np
         from lerobot.policies.utils import prepare_observation_for_inference
 
-        update_progress = self.steps_until_progress == 0 or not self.policy.has_queued_actions
+        frame = {'observation.state': np.array([observation[key] for key in self.joint_names], dtype=np.float32)}
+        frame.update({key: observation[key.removeprefix('observation.images.')] for key in self.image_keys})
         with self.torch.inference_mode():
-            batch = None
-            if update_progress:
-                frame = {'observation.state': np.array([observation[key] for key in self.joint_names], dtype=np.float32)}
-                frame.update({key: observation[key.removeprefix('observation.images.')] for key in self.image_keys})
-                batch = self.pre(prepare_observation_for_inference(
-                    frame, self.torch.device(self.device), task=task, robot_type='bi_so_follower'))
-            normalized = self.policy.select_action(batch, update_progress=update_progress)
-            action = self.post(normalized).reshape(-1).cpu().tolist()
-            if update_progress:
-                self.progress = self.policy.last_progress.item()
-                self.steps_until_progress = self.progress_interval_steps
-            self.steps_until_progress -= 1
-        if len(action) != len(self.joint_names):
-            raise ValueError('Unexpected action dimension')
-        return dict(zip(self.joint_names, action, strict=True)), self.progress
+            batch = self.pre(prepare_observation_for_inference(
+                frame, self.torch.device(self.device), task=task, robot_type='bi_so_follower'))
+            normalized = self.policy.predict_action_chunk(batch)
+            progress = self.policy.last_progress.item()
+            actions = []
+            for step in range(min(self.actions_per_chunk, normalized.shape[1])):
+                values = self.post(normalized[:, step, :]).reshape(-1).cpu().tolist()
+                if len(values) != len(self.joint_names) or not all(math.isfinite(v) for v in values):
+                    raise ValueError('Model must return finite actions for all joints')
+                actions.append(dict(zip(self.joint_names, values, strict=True)))
+        if not math.isfinite(progress) or not 0 <= progress <= 1:
+            raise ValueError('Model progress must be finite and within [0, 1]')
+        return actions, progress
 
 
 def validate_assets(config, hardware):
@@ -133,6 +136,8 @@ def validate_assets(config, hardware):
     model = read_json(path / 'config.json')
     if model['type'] != 'smolvla_progress':
         raise ValueError('Expected a combined smolvla_progress checkpoint')
+    if config['inference']['actions_per_chunk'] > model['n_action_steps']:
+        raise ValueError('actions_per_chunk must not exceed model n_action_steps')
     if model['input_features']['observation.state']['shape'] != [len(hardware['joint_names'])]:
         raise ValueError('State dimensions do not match')
     if model['output_features']['action']['shape'] != [len(hardware['joint_names'])]:

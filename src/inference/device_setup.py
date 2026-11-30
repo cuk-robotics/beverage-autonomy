@@ -10,7 +10,7 @@ from src.common.io import project_path
 from src.inference.config import load_config, load_hardware, validate_hardware
 
 
-DEFAULT_CONFIG = 'configs/inference/pipeline-rollout.json'
+DEFAULT_CONFIG = 'configs/inference/pipeline.json'
 CAMERAS = ('left_wrist', 'right_wrist', 'top')
 
 
@@ -92,8 +92,8 @@ def import_device(options):
     if not local.is_relative_to(project_path('.')):
         raise ValueError('configs/local must resolve within the project')
     profile_path = project_path(load_config(DEFAULT_CONFIG)['hardware_config'])
-    if profile_path != local / 'hardware-rollout.json':
-        raise ValueError('Shared rollout profile must use configs/local/hardware-rollout.json')
+    if profile_path != local / 'hardware.json':
+        raise ValueError('Shared rollout profile must use configs/local/hardware.json')
     files = {local / name: data for name, data in calibration.items()}
     if profile_path.exists():
         if validate_hardware(json.loads(profile_path.read_bytes())) != hardware:

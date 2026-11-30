@@ -17,6 +17,9 @@ def number(value, name, minimum=0, positive=False):
 
 def load_config(path):
     config = read_json(project_path(path))
+    for section in ('model', 'inference', 'completion', 'snap'):
+        if not isinstance(config.get(section), dict):
+            raise ValueError(f'{section} must be a settings object')
     model = config['model']
     if not isinstance(model['source'], str) or not model['source'].strip():
         raise ValueError('model.source must be a local directory or Hugging Face model URL/ID')
@@ -24,19 +27,20 @@ def load_config(path):
         raise ValueError('model.revision must be a nonempty revision')
     if type(model.get('local_files_only', False)) is not bool:
         raise ValueError('model.local_files_only must be boolean')
-    progress_interval = config.get('progress_interval_steps', 1)
-    if type(progress_interval) is not int or progress_interval < 1:
-        raise ValueError('progress_interval_steps must be a positive integer')
-    config['progress_interval_steps'] = progress_interval
-    retrieve_steps = config.get('retrieve_completion_steps', 0)
-    if type(retrieve_steps) is not int or retrieve_steps < 0:
-        raise ValueError('retrieve_completion_steps must be a nonnegative integer')
-    config['retrieve_completion_steps'] = retrieve_steps
-    threshold = number(config['progress_threshold'], 'progress_threshold')
+    from src.inference.async_predictor import AGGREGATE_WEIGHTS
+    if type(config['inference'].get('actions_per_chunk')) is not int or config['inference']['actions_per_chunk'] < 1:
+        raise ValueError('actions_per_chunk must be a positive integer')
+    if number(config['inference']['chunk_size_threshold'], 'chunk_size_threshold') > 1:
+        raise ValueError('chunk_size_threshold must be within [0, 1]')
+    if not isinstance(config['inference']['aggregate_fn_name'], str) or config['inference']['aggregate_fn_name'] not in AGGREGATE_WEIGHTS:
+        raise ValueError('Unsupported aggregate_fn_name')
+    if number(config['inference']['new_action_weight'], 'inference.new_action_weight') > 1:
+        raise ValueError('inference.new_action_weight must be within [0, 1]')
+    threshold = number(config['completion']['progress_threshold'], 'completion.progress_threshold')
     if threshold >= 1:
         raise ValueError('progress_threshold must be less than 1 (0.95 = 95%)')
-    number(config['transition_wait_seconds'], 'transition_wait_seconds')
-    number(config['task_timeout_seconds'], 'task_timeout_seconds', positive=True)
+    number(config['completion']['grace_seconds'], 'completion.grace_seconds', positive=True)
+    number(config['completion']['task_timeout_seconds'], 'completion.task_timeout_seconds', positive=True)
     number(config['fps'], 'fps', positive=True)
     if config['fps'] > 120:
         raise ValueError('fps must not exceed 120')

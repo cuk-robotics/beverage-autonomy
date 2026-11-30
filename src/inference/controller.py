@@ -127,39 +127,72 @@ class BeverageController:
                 self.predictor.reset()  # Drop queued actions from the previous instruction.
                 self.emit({'event': 'task_start', 'task': task, 'index': index, 'total': total, 'source': source})
                 started = self.clock()
-                completion_remaining = None
+                hold_target = self.positions()
+                waiting_for_chunk = False
+                first_crossed = None
+                completion_reason = "progress"
                 while True:
                     tick_started = self.clock()
                     self.checkpoint()
                     if self.clock() - started >= timeout:
                         self.emit({'event': 'task_end', 'index': index, 'reason': 'timeout'})
                         return 'timeout'
-                    if completion_remaining == 0:
+                    if first_crossed is not None and self.clock() - first_crossed >= self.config['completion']['grace_seconds']:
+                        completion_reason = 'completion_grace'
                         break
                     observation = self.robot.observe()
                     action, progress = self.predictor.predict(observation, task)
+                    if hasattr(self.predictor, 'drain_metrics'):
+                        for sample in self.predictor.drain_metrics():
+                            self.emit({'event': 'inference_stats', 'index': index, **sample,
+                                       'overlap_seconds': sample['overlap_steps'] / self.config['fps']})
                     self.checkpoint()
                     if self.clock() - started >= timeout:
                         self.emit({'event': 'task_end', 'index': index, 'reason': 'timeout'})
                         return 'timeout'
+                    if action is None:
+                        if not waiting_for_chunk:
+                            # The last requested target may have been clamped by
+                            # the robot. Hold its measured pose, not that target.
+                            hold_target = self.positions(observation)
+                            waiting_for_chunk = True
+                        self.send(hold_target)
+                        self.tick(tick_started)
+                        continue
                     progress = float(progress)
                     if not math.isfinite(progress) or not 0 <= progress <= 1:
                         raise ValueError('Model progress must be finite and within [0, 1]')
-                    self.emit({'event': 'progress', 'progress': progress, 'index': index, 'task': task})
-                    if completion_remaining is None and progress > self.config['progress_threshold']:
-                        completion_remaining = self.config.get('retrieve_completion_steps', 0) if task == RETRIEVE else 0
-                        if completion_remaining == 0:
-                            break
-                        self.emit({'event': 'completion_actions', 'index': index, 'steps': completion_remaining})
+                    # Progress and actions originate from the same new-chunk forward pass.
+                    # Cached actions never count as another completion observation.
+                    now = self.clock()
+                    if first_crossed is not None and now - first_crossed >= self.config['completion']['grace_seconds']:
+                        completion_reason = 'completion_grace'
+                        break
+                    if self.predictor.chunk_generated:
+                        self.emit({'event': 'progress', 'progress': progress, 'index': index, 'task': task})
+                        if progress > self.config['completion']['progress_threshold']:
+                            if first_crossed is not None:
+                                break  # Confirmation chunk is not sent to the robot.
+                            first_crossed = getattr(self.predictor, 'progress_predicted_at', None)
+                            if first_crossed is None:
+                                first_crossed = now
+                            if hasattr(self.predictor, 'finish_chunk_before_recheck'):
+                                self.predictor.finish_chunk_before_recheck()
+                            self.emit({'event': 'completion_pending', 'index': index,
+                                       'seconds': self.config['completion']['grace_seconds']})
+                    if first_crossed is not None and self.clock() - first_crossed >= self.config['completion']['grace_seconds']:
+                        completion_reason = 'completion_grace'
+                        break
                     self.send(action)
-                    if completion_remaining is not None:
-                        completion_remaining -= 1
+                    waiting_for_chunk = False
+                    if hasattr(self.predictor, 'action_sent'):
+                        self.predictor.action_sent()
+                    hold_target = dict(action)
                     self.tick(tick_started)
-                self.emit({'event': 'transition_wait', 'seconds': self.config['transition_wait_seconds'], 'index': index})
-                self.hold(self.config['transition_wait_seconds'])
+                self.predictor.reset()  # Discard speculative work before stirring/transition.
                 if task == INSERT and remaining and remaining[0][0] == RETRIEVE:
                     self.snap()
-                self.emit({'event': 'task_end', 'index': index, 'reason': 'progress',
+                self.emit({'event': 'task_end', 'index': index, 'reason': completion_reason,
                            'seconds': round(self.clock() - started, 3)})
             except Preempted as command:
                 self.emit({'event': 'task_end', 'index': index, 'reason': 'preempted'})

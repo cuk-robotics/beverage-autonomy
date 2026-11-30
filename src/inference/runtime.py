@@ -76,7 +76,7 @@ def run(argv=None):
         raise ValueError('--tasks must contain trained task sentences')
     durations = options.task_durations
     if durations is None:
-        durations = [config['task_timeout_seconds']] * len(options.tasks)
+        durations = [config['completion']['task_timeout_seconds']] * len(options.tasks)
     if not isinstance(durations, list) or len(durations) != len(options.tasks):
         raise ValueError('--task-durations must match --tasks')
     for value in durations:
@@ -136,8 +136,9 @@ def run(argv=None):
     threading.Thread(target=read_commands, daemon=True).start()
     outcome = 'error'
     message = ''
+    predictor = None
     try:
-        predictor = None if options.home else (SimulatedPredictor(robot) if options.simulate else PolicyPredictor(config, hardware))
+        predictor = None if options.home else (SimulatedPredictor(robot, config) if options.simulate else PolicyPredictor(config, hardware))
         if stop_requested.is_set() or 'stop' in list(commands.queue):
             raise Stopped()
         robot.connect()
@@ -164,5 +165,12 @@ def run(argv=None):
             outcome = 'error'
             detail = f'Disconnect failed: {error}'
             message = f'{message}\n{detail}' if message else detail
+        if predictor is not None and hasattr(predictor, 'close'):
+            try:
+                predictor.close()
+            except Exception as error:
+                outcome = 'error'
+                detail = f'Inference shutdown failed: {error}'
+                message = f'{message}\n{detail}' if message else detail
     emit({'event': 'done', 'reason': outcome, 'message': message})
     return 1 if outcome == 'error' else 0
