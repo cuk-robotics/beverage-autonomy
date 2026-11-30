@@ -7,12 +7,13 @@ import signal
 import sys
 import threading
 
+from src.common.console import console
 from src.inference.config import load_config, load_hardware, number
 from src.inference.controller import BeverageController, Stopped
 
 
 def emit(event):
-    print('BEVERAGE ' + json.dumps(event, ensure_ascii=False, allow_nan=False), flush=True)
+    console.event(event)
 
 
 def task_sentences():
@@ -108,7 +109,6 @@ def run(argv=None):
                 commands.put('stop')
         # Loss of the controlling parent must not leave a robot running.
         commands.put('stop')
-    threading.Thread(target=read_commands, daemon=True).start()
     stop_requested = threading.Event()
     def poll():
         if stop_requested.is_set():
@@ -132,6 +132,8 @@ def run(argv=None):
         robot = SimulatedRobot(hardware)
     else:
         robot = LeRobotArm(hardware)
+    # Initialize camera dependencies before reading piped stdin on Windows.
+    threading.Thread(target=read_commands, daemon=True).start()
     outcome = 'error'
     message = ''
     try:
@@ -159,6 +161,8 @@ def run(argv=None):
         try:
             robot.disconnect()
         except Exception as error:
-            outcome, message = 'error', f'Disconnect failed: {error}'
+            outcome = 'error'
+            detail = f'Disconnect failed: {error}'
+            message = f'{message}\n{detail}' if message else detail
     emit({'event': 'done', 'reason': outcome, 'message': message})
     return 1 if outcome == 'error' else 0

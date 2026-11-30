@@ -24,6 +24,14 @@ def load_config(path):
         raise ValueError('model.revision must be a nonempty revision')
     if type(model.get('local_files_only', False)) is not bool:
         raise ValueError('model.local_files_only must be boolean')
+    progress_interval = config.get('progress_interval_steps', 1)
+    if type(progress_interval) is not int or progress_interval < 1:
+        raise ValueError('progress_interval_steps must be a positive integer')
+    config['progress_interval_steps'] = progress_interval
+    retrieve_steps = config.get('retrieve_completion_steps', 0)
+    if type(retrieve_steps) is not int or retrieve_steps < 0:
+        raise ValueError('retrieve_completion_steps must be a nonnegative integer')
+    config['retrieve_completion_steps'] = retrieve_steps
     threshold = number(config['progress_threshold'], 'progress_threshold')
     if threshold >= 1:
         raise ValueError('progress_threshold must be less than 1 (0.95 = 95%)')
@@ -54,7 +62,10 @@ def load_hardware(config):
     path = project_path(config['hardware_config'])
     if not path.is_file():
         raise ValueError(f'Hardware config missing: {path}. Copy configs/inference/hardware.example.json and set ports, cameras and calibration.')
-    hardware = read_json(path)
+    return validate_hardware(read_json(path))
+
+
+def validate_hardware(hardware):
     if hardware['use_degrees'] is not True:
         raise ValueError('Wrist snap requires use_degrees=true, matching the trained policy units')
     names = hardware['joint_names']
@@ -63,7 +74,20 @@ def load_hardware(config):
     for key in ('left_port', 'right_port', 'id'):
         if not isinstance(hardware[key], str) or not hardware[key].strip():
             raise ValueError(f'hardware.{key} must be configured')
-    number(hardware['max_relative_target'], 'hardware.max_relative_target', positive=True)
+    target_limit = hardware['max_relative_target']
+    if isinstance(target_limit, dict):
+        if set(target_limit) != {'left', 'right'}:
+            raise ValueError('hardware.max_relative_target must specify the left and right arms')
+        for side, limits in target_limit.items():
+            joints = {name.removeprefix(f'{side}_').removesuffix('.pos')
+                      for name in names if name.startswith(f'{side}_')}
+            if not isinstance(limits, dict) or set(limits) != joints:
+                raise ValueError(f'hardware.max_relative_target.{side} must specify all six joints')
+            for joint, maximum in limits.items():
+                limits[joint] = float(number(maximum, f'hardware.max_relative_target.{side}.{joint}', positive=True))
+    else:
+        hardware['max_relative_target'] = float(number(
+            target_limit, 'hardware.max_relative_target', positive=True))
     number(hardware['home_move_seconds'], 'hardware.home_move_seconds', positive=True)
     cameras = hardware.get('cameras')
     if not isinstance(cameras, dict) or not cameras:

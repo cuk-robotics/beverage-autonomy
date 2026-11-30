@@ -27,6 +27,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from src.common.console import console
+
 from .inference import HOME_TASK, STOP_GRACE_S, launch, validate
 from .stt import TranscribeError, load_local, transcribe
 from .tasks import (DEFAULT_DURATION_S, POWDER_TASKS, STT_PROMPT, TASK_NAMES, check_manual_duration, drink_tasks, drinks_in,
@@ -100,7 +102,7 @@ class Server(ThreadingHTTPServer):
             with LOG_PATH.open("a", encoding="utf-8") as out:
                 out.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), **record}, ensure_ascii=False) + "\n")
         except OSError as error:
-            print(f"run log failed: {error}", flush=True)
+            console.message(f"run log failed: {error}", flush=True)
 
     # -- 작업 시작·중지 ----------------------------------------------------
 
@@ -198,9 +200,15 @@ class Server(ThreadingHTTPServer):
     def _on_event(self, event):
         """Session 스레드가 올리는 BEVERAGE 이벤트. docs/voice.md의 stdout 규격."""
         kind = event.get("event")
+        console.observe(event)
+        if kind == 'joint_limit':
+            return
         self.note("robot", **{k: v for k, v in event.items() if k != "message"})
         with self.lock:
             state = self.state
+            if kind in ('snap_start', 'snap_progress', 'snap_end', 'completion_actions'):
+                self.log({**event, 'job': state['job'], 'drink': state['drink'],
+                          'source': state['source'], 'task': state['task']})
             if kind == "ready":
                 state["ready"] = True
             elif kind == "task_start":
@@ -243,11 +251,11 @@ class Server(ThreadingHTTPServer):
                 if (session.forced and session.mode == "infer" and self.options.return_to_initial_position
                         and getattr(self.options, 'backend', 'external') != 'pipeline'
                         and not self.closing):
-                    print("Robot was terminated without returning; moving to the initial position with home.", flush=True)
+                    console.message("Robot was terminated without returning; moving to the initial position with home.", flush=True)
                     self.home_from = "hold"
                     self._begin(None, "home", None, [(HOME_TASK, 0.0)], mode="home")
         if kind == "done" and event.get("message"):
-            print(event["message"], flush=True)
+            console.message(event["message"], flush=True)
 
     def debug(self):
         options = self.options
@@ -350,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
                 server.check_lock.release()
             server.last_check = {"ok": ok, "time": time.strftime("%H:%M:%S"), "seconds": round(time.time() - started, 1),
                                  "dry_run": server.options.dry_run, "output": output}
-            print(f"Team check: {'passed' if ok else 'FAILED'}", flush=True)
+            console.message(f"Team check: {'passed' if ok else 'FAILED'}", flush=True)
             return self.answer(200, server.last_check, "")
         # 수동 실행은 키워드 판정 없이 task와 duration_s만 받는다. 이름은 infer 옵션과 같고 task에는 단계 이름도 된다.
         # 학습 안 된 문장이나 --no-target-limit 같은 안전 제한 해제가 원격으로 넘어오면 곤란해서 그 밖의 값은 받지 않는다.
@@ -368,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
             outcome = self.server.manual(task, seconds)
             if outcome is None:
                 return self.answer(409, {"code": "busy", "error": "stopping or returning to the initial position; wait"}, task)
-            print(f"Team manual: {task!r} {seconds:g}s preempted={outcome['preempted']}", flush=True)
+            console.message(f"Team manual: {task!r} {seconds:g}s preempted={outcome['preempted']}", flush=True)
             return self.answer(202, {"task": task, "duration_s": seconds, "started": True, **outcome}, task)
         if self.path == "/command":
             try:
@@ -388,12 +396,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 text = transcribe(body, STT_PROMPT)
             except TranscribeError as error:
-                print(f"Transcription failed [{error.code}]: {error}", flush=True)
+                console.message(f"Transcription failed [{error.code}]: {error}", flush=True)
                 return self.answer(502, {"code": error.code, "error": str(error)}, audio)
         else:
             return self.reply(404, {"error": "not found"})
         drinks = drinks_in(text)
-        print(f"Phone: {text!r} -> {sorted(drinks)}", flush=True)
+        console.message(f"Phone: {text!r} -> {sorted(drinks)}", flush=True)
         if not drinks:
             return self.answer(400, {"code": "no_drink", "text": text, "error": "no drink keyword"}, text)
         if len(drinks) > 1:
@@ -450,7 +458,7 @@ def open_tunnel(target, command=("cloudflared", "tunnel", "--url"), wait_s=30):
                     found.put(match.group())
         found.put(None)
         if opened:  # 행사 중에 터널이 죽으면 폰 화면이 조용히 끊긴다. 콘솔에서라도 보이게
-            print("Tunnel closed: the public address no longer works. Restart the server for a new one.", flush=True)
+            console.message("Tunnel closed: the public address no longer works. Restart the server for a new one.", flush=True)
 
     threading.Thread(target=read, daemon=True).start()
     try:
@@ -483,11 +491,11 @@ def infer_check(options):
 
 def check_infer(options):
     """서버를 띄우기 전에 연동을 한 번 점검한다. 실패하면 SystemExit."""
-    print("Checking infer and home with --validate-only (no motors, no weights)...", flush=True)
+    console.message("Checking infer and home with --validate-only (no motors, no weights)...", flush=True)
     ok, tail = infer_check(options)
     if not ok:
         raise SystemExit("--validate-only failed; fix this before serving. Last lines from the robot:\n" + tail)
-    print("infer check passed." + ("\nRead this before taking orders:\n" + tail if "WARNING: not in" in tail else ""), flush=True)
+    console.message("infer check passed." + ("\nRead this before taking orders:\n" + tail if "WARNING: not in" in tail else ""), flush=True)
 
 
 def resolve_tokens(options):
@@ -520,7 +528,7 @@ def keep_console_printing():
 
 
 def _serve_phone(server, options, tokens):
-    print("Loading the speech model (the first run downloads it)...", flush=True)
+    console.message("Loading the speech model (the first run downloads it)...", flush=True)
     try:  # 못 올려도 서버는 띄운다. 음성만 꺼지고 팀 화면 버튼은 그대로 된다
         options.stt_model, options.stt_device = load_local(options.stt_model, options.stt_device)
     except TranscribeError as error:
@@ -533,42 +541,42 @@ def _serve_phone(server, options, tokens):
     tunnel = None
     if options.tunnel:  # 점검을 통과한 뒤에 연다. 못 띄울 서버를 인터넷에 먼저 내놓지 않는다
         tunnel, base = open_tunnel(f"http://{options.host}:{options.port}")
-        print("Cloudflare tunnel: on. This is a PUBLIC internet address; the tokens are the only lock.", flush=True)
+        console.message("Cloudflare tunnel: on. This is a PUBLIC internet address; the tokens are the only lock.", flush=True)
     elif options.host not in ("127.0.0.1", "localhost"):
         # 테일스케일 IP 같은 주소에 직접 연 경우. HTTP라 폰 브라우저가 마이크를 막고 버튼만 된다.
         base = f"http://{options.host}:{options.port}"
-        print("Direct http bind: phone microphone stays blocked, buttons only.", flush=True)
+        console.message("Direct http bind: phone microphone stays blocked, buttons only.", flush=True)
     else:
         name = tailscale_name()
         base = f"https://{name}" if name else f"http://127.0.0.1:{options.port}"
         if name:
             serving = tailscale_serving(options.port)
-            print("Tailscale serve: " + ("on" if serving else f"OFF, run once: tailscale serve --bg {options.port}"
+            console.message("Tailscale serve: " + ("on" if serving else f"OFF, run once: tailscale serve --bg {options.port}"
                                           if serving is False else "unknown"), flush=True)
         else:
-            print("Tailscale not found: links below work on this PC only.", flush=True)
-    print(f"Demo page (keep private): {base}/?token={tokens['demo']}", flush=True)
-    print(f"Team page (keep private): {base}/team?token={tokens['team']}", flush=True)
-    print(f"Heard-speech log page (keep private): {base}/log?token={tokens['team']}", flush=True)
+            console.message("Tailscale not found: links below work on this PC only.", flush=True)
+    console.message(f"Demo page (keep private): {base}/?token={tokens['demo']}", flush=True)
+    console.message(f"Team page (keep private): {base}/team?token={tokens['team']}", flush=True)
+    console.message(f"Heard-speech log page (keep private): {base}/log?token={tokens['team']}", flush=True)
     local = f"http://127.0.0.1:{options.port}"
     if options.host in ("127.0.0.1", "localhost"):
         # 브라우저는 127.0.0.1을 안전한 주소로 보고 HTTP여도 마이크를 허락한다. Tailscale 없이 이 PC 마이크로 시험할 때
-        print(f"On this PC, no Tailscale needed (microphone works): {local}/?token={tokens['demo']}", flush=True)
-        print(f"On this PC, team page: {local}/team?token={tokens['team']}", flush=True)
-        print(f"On this PC, heard-speech log page: {local}/log?token={tokens['team']}", flush=True)
+        console.message(f"On this PC, no Tailscale needed (microphone works): {local}/?token={tokens['demo']}", flush=True)
+        console.message(f"On this PC, team page: {local}/team?token={tokens['team']}", flush=True)
+        console.message(f"On this PC, heard-speech log page: {local}/log?token={tokens['team']}", flush=True)
     if server.voice_off:
-        print(f"Voice is OFF: {server.voice_off}. Voice orders will answer 503; the team page buttons still work.", flush=True)
+        console.message(f"Voice is OFF: {server.voice_off}. Voice orders will answer 503; the team page buttons still work.", flush=True)
     else:
-        print(f"Speech: {options.stt_model} on {options.stt_device}", flush=True)
-    print(f"Robot protocol: {options.robot_protocol}; run log: {LOG_PATH}", flush=True)
+        console.message(f"Speech: {options.stt_model} on {options.stt_device}", flush=True)
+    console.message(f"Robot protocol: {options.robot_protocol}; run log: {LOG_PATH}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         server.closing = True
         if server.stop():
-            print("Stopping the robot before exit...", flush=True)
+            console.message("Stopping the robot before exit...", flush=True)
             server.session.wait(STOP_GRACE_S + 10)
-        print("Stopped.", flush=True)
+        console.message("Stopped.", flush=True)
     finally:
         if tunnel:
             tunnel.terminate()

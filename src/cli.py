@@ -39,14 +39,22 @@ def build_parser():
     commands.add_parser('datasets', add_help=False, help='Download, merge or verify datasets (datasets --help)')
     commands.add_parser('rollout', add_help=False, help='Run the progress-driven robot pipeline')
     commands.add_parser('prepare-model', add_help=False, help='Download/cache the configured Hugging Face policy')
+    commands.add_parser('rollout-device', add_help=False, help='Transfer device setup between PCs')
     commands.add_parser('voice', add_help=False, help='Voice order server (voice phone --help)')
     return parser
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+    log_options = {'level': logging.INFO, 'format': '%(asctime)s %(levelname)s %(message)s'}
+    if argv and argv[0] in ('rollout', 'voice'):
+        from src.common.console import StatusLogHandler
+        log_options['handlers'] = [StatusLogHandler()]
+    logging.basicConfig(**log_options)
     try:
+        if argv and argv[0] == 'rollout-device':
+            from src.inference.device_setup import main as device_main
+            return device_main(argv[1:])
         if argv and argv[0] == 'prepare-model':
             from src.inference.runtime import prepare
             return prepare(argv[1:])

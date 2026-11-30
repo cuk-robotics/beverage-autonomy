@@ -41,23 +41,28 @@ class SmolVLAProgressPolicy(PreTrainedPolicy):
     def get_optim_params(self):
         return self.progress_head.parameters()
 
+    @property
+    def has_queued_actions(self):
+        return bool(self.policy._queues['action'])
+
     @torch.no_grad()
-    def select_action(self, batch, noise=None, **kwargs):
+    def select_action(self, batch, noise=None, *, update_progress=True, **kwargs):
         """Return normalized [batch, action_dim], as required by LeRobot.
 
-        Pass preprocessed observations. The standard rollout postprocessor
-        restores action units. Current progress is available as last_progress.
+        Pass preprocessed observations when refilling or measuring progress.
+        A cached action can be consumed without a new batch or progress value.
         """
         self.eval()
-        with torch.autocast(device_type=next(self.parameters()).device.type, enabled=False):
-            queue = self.policy._queues['action']
-            if queue and noise is not None:
-                raise ValueError('Call reset() before supplying noise to a nonempty action queue')
-            actions, progress = self._forward(batch, noise=noise, generate_actions=not queue)
+        queue = self.policy._queues['action']
+        if queue and noise is not None:
+            raise ValueError('Call reset() before supplying noise to a nonempty action queue')
+        if update_progress or not queue:
+            with torch.autocast(device_type=next(self.parameters()).device.type, enabled=False):
+                actions, progress = self._forward(batch, noise=noise, generate_actions=not queue)
             self.last_progress = progress.detach()
             if actions is not None:
                 queue.extend(actions.transpose(0, 1)[:self.config.n_action_steps])
-            return queue.popleft()
+        return queue.popleft()
 
     @torch.no_grad()
     def predict_action_chunk(self, batch, noise=None, **kwargs):
