@@ -33,9 +33,12 @@ stored_tokens
 /recordings/
 /models/
 /checkpoints/
+/ckpt/
 /outputs/
+/artifacts/
 /runs/
 /logs/
+/apps/voice_control/runs.jsonl
 .cache/
 wandb/
 *.safetensors
@@ -51,6 +54,8 @@ wandb/
 *.wav
 *.rrd
 *.log
+
+**/training_state/
 
 # Local context and editor state
 /PROJECT_CONTEXT.md

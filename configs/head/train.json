@@ -1,0 +1,113 @@
+{
+  "model": {
+    "source": "https://huggingface.co/2chan/beverage-smolvla-20261128-best",
+    "revision": "d68c533b15f6f0a2a889cb9044d93d09253d6a4e",
+    "archive": null,
+    "cache_dir": "datasets/progress_models",
+    "vlm_model_name": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
+  },
+  "dataset": {
+    "links_file": "configs/data/dataset_links.json",
+    "storage": "datasets",
+    "revision": "main",
+    "split_seed": 1000,
+    "validation_fraction": 0.1,
+    "test_fraction": 0.1,
+    "image_transforms": {
+      "enable": true,
+      "max_num_transforms": 3,
+      "random_order": false,
+      "tfs": {
+        "brightness": {
+          "weight": 1.0,
+          "type": "ColorJitter",
+          "kwargs": {
+            "brightness": [
+              0.8,
+              1.2
+            ]
+          }
+        },
+        "contrast": {
+          "weight": 1.0,
+          "type": "ColorJitter",
+          "kwargs": {
+            "contrast": [
+              0.8,
+              1.2
+            ]
+          }
+        },
+        "saturation": {
+          "weight": 1.0,
+          "type": "ColorJitter",
+          "kwargs": {
+            "saturation": [
+              0.5,
+              1.5
+            ]
+          }
+        },
+        "hue": {
+          "weight": 1.0,
+          "type": "ColorJitter",
+          "kwargs": {
+            "hue": [
+              -0.05,
+              0.05
+            ]
+          }
+        },
+        "sharpness": {
+          "weight": 1.0,
+          "type": "SharpnessJitter",
+          "kwargs": {
+            "sharpness": [
+              0.5,
+              1.5
+            ]
+          }
+        },
+        "affine": {
+          "weight": 1.0,
+          "type": "RandomAffine",
+          "kwargs": {
+            "degrees": [
+              -5.0,
+              5.0
+            ],
+            "translate": [
+              0.05,
+              0.05
+            ]
+          }
+        }
+      }
+    }
+  },
+  "head": {
+    "hidden_dim": 512,
+    "num_heads": 8
+  },
+  "training": {
+    "device": "cuda",
+    "feature_precision": "bfloat16",
+    "seed": 1000,
+    "steps": 20000,
+    "batch_size": 64,
+    "eval_batch_size": 64,
+    "num_workers": 6,
+    "prefetch_factor": 1,
+    "persistent_workers": true,
+    "lr": 0.001,
+    "min_lr": 1e-05,
+    "warmup_steps": 1000,
+    "weight_decay": 0.0001,
+    "grad_clip_norm": 1.0,
+    "eval_steps": 1000,
+    "log_steps": 20,
+    "save_steps": 1000,
+    "output_dir": "artifacts/checkpoints/head",
+    "keep_last_checkpoints": 2
+  }
+}

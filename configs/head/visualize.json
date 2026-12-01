@@ -1,0 +1,18 @@
+{
+  "run_dir": "latest",
+  "runs_root": "artifacts/checkpoints/head",
+  "checkpoint": "latest",
+  "samples_per_task": 5,
+  "seed": 1000,
+  "device": "cuda",
+  "feature_precision": "bfloat16",
+  "batch_size": 128,
+  "num_workers": 0,
+  "cpu_threads": 4,
+  "prefetch_factor": 1,
+  "persistent_workers": false,
+  "output_dir": "artifacts/results/head_visualization",
+  "save_videos": true,
+  "video_batch_size": 32,
+  "video_encoder": "auto"
+}

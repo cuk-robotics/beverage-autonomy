@@ -1,0 +1,11 @@
+{
+  "run_dir": "latest",
+  "runs_root": "artifacts/checkpoints/head",
+  "checkpoint": "best",
+  "split": "test",
+  "device": "cuda",
+  "feature_precision": "bfloat16",
+  "batch_size": 32,
+  "num_workers": 4,
+  "prefetch_factor": 1
+}

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lerobot_policy_smolvla_progress"
+version = "0.1.0"
+description = "LeRobot SmolVLA policy with a shared-prefix progress regression head"
+requires-python = ">=3.12"
+dependencies = [
+    "lerobot[dataset,training,smolvla,feetech]==0.6.1",
+    "torch",
+    "torchvision",
+    "huggingface-hub",
+    "pandas",
+    "pyarrow",
+    "filelock",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+voice = ["faster-whisper"]
+
+[tool.setuptools.packages.find]
+where = [".", "plugins", "apps/voice_control"]
+include = ["lerobot_policy_smolvla_progress*", "src*", "beverage_voice*"]
+
+[tool.setuptools.package-data]
+beverage_voice = ["web/*.html"]
